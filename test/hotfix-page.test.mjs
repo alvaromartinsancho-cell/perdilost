@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import getRecoveryItem from '../api/get-recovery-item.js';
 
 const root = new URL('../', import.meta.url);
 
@@ -23,4 +24,28 @@ test('recovery page sends the signed token on every private operation', async ()
   assert.match(page, /fetch\('\/api\/confirm-recovery'/);
   assert.match(page, /body: JSON\.stringify\(\{\s*code,\s*token,\s*recovered:/);
   assert.doesNotMatch(page, /resolve-recovery-token\?token=/);
+});
+
+test('emergency recovery switch closes the API before any database request', async () => {
+  const previous = process.env.PERDILOST_ALLOW_RECOVERY;
+  process.env.PERDILOST_ALLOW_RECOVERY = 'closed';
+  const oldFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; throw new Error('Unexpected request'); };
+  const response = {
+    headers: {}, setHeader(name, value) { this.headers[name] = value; },
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; }
+  };
+  try {
+    await getRecoveryItem({ method: 'GET', query: { code: '10000000000002' },
+      headers: {} }, response);
+    assert.equal(response.statusCode, 503);
+    assert.equal(response.headers['Retry-After'], '3600');
+    assert.equal(calls, 0);
+  } finally {
+    globalThis.fetch = oldFetch;
+    if (previous === undefined) delete process.env.PERDILOST_ALLOW_RECOVERY;
+    else process.env.PERDILOST_ALLOW_RECOVERY = previous;
+  }
 });
