@@ -419,7 +419,7 @@
         })
       });
     } catch (e) {
-      mensaje.innerHTML = '<div style="padding:14px 16px; border-radius:12px; background:#fee2e2; color:#991b1b; border:1px solid #fca5a5; font-weight:bold;">' + (idiomaActual === 'en' ? 'Network error. Please try again.' : 'Error de red. Inténtalo de nuevo.') + '</div>';
+      mensaje.innerHTML = '<div style="padding:14px 16px; border-radius:12px; background:#fee2e2; color:#991b1b; border:1px solid #fca5a5; font-weight:bold;">' + (idiomaActual === 'en' ? 'Network error. We cannot confirm whether your response was saved. Sending it again might process it twice.' : 'Error de red. No podemos confirmar si tu respuesta se guardó. Si la vuelves a enviar, podría procesarse dos veces.') + '</div>';
       botonEnviar.disabled = false;
       botonEnviar.textContent = textos[idiomaActual].boton;
       return;

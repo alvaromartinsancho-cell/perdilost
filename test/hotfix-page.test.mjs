@@ -24,6 +24,8 @@ test('recovery page sends the signed token on every private operation', async ()
   assert.match(page, /fetch\('\/api\/confirm-recovery'/);
   assert.match(page, /body: JSON\.stringify\(\{\s*code,\s*token,\s*recovered:/);
   assert.doesNotMatch(page, /resolve-recovery-token\?token=/);
+  assert.match(page, /No podemos confirmar si tu respuesta se guardó/);
+  assert.match(page, /We cannot confirm whether your response was saved/);
 });
 
 test('emergency recovery switch closes the API before any database request', async () => {
