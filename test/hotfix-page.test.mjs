@@ -14,6 +14,8 @@ test('maintenance keeps API available and recovery links usable without opening 
   assert.equal(route('/'), '/maintenance.html');
   assert.equal(route('/index.html'), '/maintenance.html');
   assert.deepEqual(config.crons, [{ path: '/api/send-recovery-reminders', schedule: '0 9 * * *' }]);
+  assert.equal(config.git.deploymentEnabled['hotfix/recovery-authorization'], false);
+  assert.equal(Object.hasOwn(config.git.deploymentEnabled, 'main'), false);
 });
 
 test('recovery page sends the signed token on every private operation', async () => {
