@@ -15,6 +15,10 @@
       "dest": "/maintenance.html"
     },
     {
+      "src": "/recuperado.html",
+      "dest": "/recuperado.html"
+    },
+    {
       "src": "/(.*)",
       "dest": "/maintenance.html"
     }

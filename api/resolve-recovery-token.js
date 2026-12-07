@@ -1,13 +1,24 @@
-import { verifyRecoveryToken } from './_recovery-token.js';
+import { authorizeRecovery } from './_recovery-auth.js';
+import { isOperationEnabled, sendUnavailable } from './_maintenance.js';
+import { bodyWithinLimit } from './_request-size.js';
 
 export default async function handler(req, res) {
-  if (req.method !== 'GET') {
+  res.setHeader?.('Cache-Control', 'no-store');
+  if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Método no permitido' });
   }
 
   try {
-    const { token, language } = req.query || {};
+    const { token, language } = req.body || {};
     const idioma = language === 'en' ? 'en' : 'es';
+
+    if (!isOperationEnabled('recovery')) {
+      return sendUnavailable(res, idioma);
+    }
+
+    if (!bodyWithinLimit(req)) {
+      return res.status(413).json({ error: idioma === 'en' ? 'Request too large.' : 'Solicitud demasiado grande.' });
+    }
 
     const textos = {
       es: {
@@ -38,9 +49,13 @@ export default async function handler(req, res) {
       });
     }
 
-    const resultado = verifyRecoveryToken(token);
+    const resultado = await authorizeRecovery(token);
 
     if (!resultado.ok) {
+      if (resultado.error === 'server_config' || resultado.error === 'upstream') {
+        return res.status(500).json({ error: textos[idioma].serverConfig });
+      }
+
       return res.status(400).json({
         error: resultado.error === 'expired_token'
           ? textos[idioma].expiredToken
@@ -48,56 +63,12 @@ export default async function handler(req, res) {
       });
     }
 
-    const supabaseUrl = process.env.SUPABASE_URL;
-    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-    if (!supabaseUrl || !serviceRoleKey) {
-      return res.status(500).json({
-        error: textos[idioma].serverConfig
-      });
-    }
-
-    const codeNormalizado = String(resultado.code || '').trim();
-
-    if (!codeNormalizado) {
-      return res.status(400).json({
-        error: textos[idioma].invalidToken
-      });
-    }
-
-    const respuestaCode = await fetch(
-      `${supabaseUrl}/rest/v1/codes?code=eq.${encodeURIComponent(codeNormalizado)}&select=code,status`,
-      {
-        method: 'GET',
-        headers: {
-          apikey: serviceRoleKey,
-          Authorization: `Bearer ${serviceRoleKey}`,
-          'Content-Type': 'application/json'
-        }
-      }
-    );
-
-    if (!respuestaCode.ok) {
-      return res.status(500).json({
-        error: textos[idioma].serverConfig
-      });
-    }
-
-    const codes = await respuestaCode.json();
-    const codeRow = Array.isArray(codes) && codes.length > 0 ? codes[0] : null;
-
-    if (!codeRow || codeRow.status !== 'registered') {
-      return res.status(400).json({
-        error: textos[idioma].invalidToken
-      });
-    }
-
     return res.status(200).json({
       ok: true,
-      code: codeNormalizado
+      code: resultado.code
     });
   } catch (error) {
-    const idiomaError = req.query?.language === 'en' ? 'en' : 'es';
+    const idiomaError = req.body?.language === 'en' ? 'en' : 'es';
 
     return res.status(500).json({
       error: idiomaError === 'en' ? 'Internal error' : 'Error interno'

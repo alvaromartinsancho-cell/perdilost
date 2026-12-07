@@ -1,5 +1,9 @@
 import crypto from 'crypto';
 
+export const RECOVERY_TOKEN_PURPOSE = 'confirm-recovery';
+const TOKEN_LIFETIME_MS = 1000 * 60 * 60 * 24 * 30;
+const CODE_PATTERN = /^[1-9][0-9]{13}$/;
+
 function getSecret() {
   const secret = process.env.RECOVERY_TOKEN_SECRET;
 
@@ -13,13 +17,15 @@ function getSecret() {
 export function createRecoveryToken(code) {
   const secret = getSecret();
 
-  if (!code || typeof code !== 'string') {
+  if (typeof code !== 'string' || !CODE_PATTERN.test(code.trim())) {
     throw new Error('Invalid code');
   }
 
   const payload = {
+    version: 2,
+    purpose: RECOVERY_TOKEN_PURPOSE,
     code: code.trim(),
-    exp: Date.now() + (1000 * 60 * 60 * 24 * 30)
+    exp: Date.now() + TOKEN_LIFETIME_MS
   };
 
   const payloadBase64 = Buffer.from(JSON.stringify(payload)).toString('base64url');
@@ -35,7 +41,8 @@ export function createRecoveryToken(code) {
 export function verifyRecoveryToken(token) {
   const secret = getSecret();
 
-  if (!token || typeof token !== 'string' || !token.includes('.')) {
+  if (typeof token !== 'string' || token.length > 2048 ||
+      !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)) {
     return { ok: false, error: 'invalid_token' };
   }
 
@@ -50,7 +57,11 @@ export function verifyRecoveryToken(token) {
     .update(payloadBase64)
     .digest('base64url');
 
-  if (signature !== expectedSignature) {
+  const providedSignature = Buffer.from(signature);
+  const validSignature = Buffer.from(expectedSignature);
+
+  if (providedSignature.length !== validSignature.length ||
+      !crypto.timingSafeEqual(providedSignature, validSignature)) {
     return { ok: false, error: 'invalid_token' };
   }
 
@@ -62,20 +73,31 @@ export function verifyRecoveryToken(token) {
     return { ok: false, error: 'invalid_token' };
   }
 
-  if (!payload?.code || typeof payload.code !== 'string') {
+  if (typeof payload?.code !== 'string' || !CODE_PATTERN.test(payload.code)) {
     return { ok: false, error: 'invalid_token' };
   }
 
-  if (!payload?.exp || typeof payload.exp !== 'number') {
+  if (typeof payload?.exp !== 'number' || !Number.isFinite(payload.exp)) {
     return { ok: false, error: 'invalid_token' };
   }
 
-  if (Date.now() > payload.exp) {
+  const currentPurpose = payload.version === 2 &&
+    payload.purpose === RECOVERY_TOKEN_PURPOSE;
+  const legacyPurpose = payload.version === undefined &&
+    payload.purpose === undefined &&
+    Object.keys(payload).sort().join(',') === 'code,exp';
+
+  if (!currentPurpose && !legacyPurpose) {
+    return { ok: false, error: 'invalid_token' };
+  }
+
+  if (Date.now() >= payload.exp) {
     return { ok: false, error: 'expired_token' };
   }
 
   return {
     ok: true,
-    code: payload.code
+    code: payload.code,
+    legacy: legacyPurpose
   };
 }
