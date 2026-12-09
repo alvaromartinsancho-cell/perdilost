@@ -1,3 +1,5 @@
+import { isOperationEnabled, sendUnavailable } from './_maintenance.js';
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Método no permitido' });
@@ -14,6 +16,10 @@ export default async function handler(req, res) {
     } = req.body || {};
 
     const idioma = language === 'en' ? 'en' : 'es';
+
+    if (!isOperationEnabled('found')) {
+      return sendUnavailable(res, idioma);
+    }
 
     const textos = {
       es: {
