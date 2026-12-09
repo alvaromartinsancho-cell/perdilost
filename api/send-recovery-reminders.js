@@ -1,4 +1,6 @@
 import { createRecoveryToken } from './_recovery-token.js';
+import { isOperationEnabled, sendUnavailable } from './_maintenance.js';
+import { serviceOrigin } from './_config.js';
 
 export default async function handler(req, res) {
   const idioma = req.query?.language === 'en' ? 'en' : 'es';
@@ -73,11 +75,15 @@ export default async function handler(req, res) {
       });
     }
 
-    const supabaseUrl = 'https://ihpwcqkmqdlmowqkjamq.supabase.co';
+    if (!isOperationEnabled('reminders')) {
+      return sendUnavailable(res, idioma);
+    }
+
+    const supabaseUrl = serviceOrigin('SUPABASE_URL');
     const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
     const resendApiKey = process.env.RESEND_API_KEY;
 
-    if (!supabaseKey) {
+    if (!supabaseUrl || !supabaseKey) {
       return res.status(500).json({
         ok: false,
         error: textos[idioma].serverConfig
