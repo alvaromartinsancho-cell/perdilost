@@ -10,10 +10,27 @@
       "schedule": "0 9 * * *"
     }
   ],
+  "functions": {
+    "api/private-access.js": {
+      "includeFiles": "{index.html,styles.css,privacidad.html,recuperado.html,maintenance.html}"
+    }
+  },
   "routes": [
+    {
+      "src": "/acceso-privado/?",
+      "dest": "/api/private-access?path="
+    },
+    {
+      "src": "/acceso-privado/(.*)",
+      "dest": "/api/private-access?path=$1"
+    },
     {
       "src": "/api/(.*)",
       "dest": "/api/$1"
+    },
+    {
+      "src": "/robots.txt",
+      "dest": "/robots.txt"
     },
     {
       "src": "/maintenance.html",
