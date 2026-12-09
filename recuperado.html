@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="referrer" content="no-referrer">
   <title>Perdilost - Confirmar recuperación</title>
   <style>
     body {
@@ -265,7 +266,11 @@
       code = null;
 
       try {
-        const respuestaToken = await fetch(`/api/resolve-recovery-token?token=${encodeURIComponent(token)}&language=${encodeURIComponent(idiomaActual)}`);
+        const respuestaToken = await fetch('/api/resolve-recovery-token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token, language: idiomaActual })
+        });
         let resultadoToken = null;
 
         try {
@@ -305,7 +310,9 @@
     if (code) {
       document.getElementById('codigo-recuperacion').textContent = textos[idiomaActual].codigoLabel + code;
 
-      fetch(`/api/get-recovery-item?code=${encodeURIComponent(code)}&language=${encodeURIComponent(idiomaActual)}`)
+      fetch(`/api/get-recovery-item?code=${encodeURIComponent(code)}&language=${encodeURIComponent(idiomaActual)}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      })
         .then(async (response) => {
           let resultado = null;
 
@@ -396,18 +403,27 @@
 
     const recuperado = opcionSeleccionada.value === 'si';
 
-    const respuesta = await fetch('/api/confirm-recovery', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        code,
-        recovered: recuperado,
-        comments: comentarios,
-        language: idiomaActual
-      })
-    });
+    let respuesta;
+    try {
+      respuesta = await fetch('/api/confirm-recovery', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          code,
+          token,
+          recovered: recuperado,
+          comments: comentarios,
+          language: idiomaActual
+        })
+      });
+    } catch (e) {
+      mensaje.innerHTML = '<div style="padding:14px 16px; border-radius:12px; background:#fee2e2; color:#991b1b; border:1px solid #fca5a5; font-weight:bold;">' + (idiomaActual === 'en' ? 'Network error. We cannot confirm whether your response was saved. Sending it again might process it twice.' : 'Error de red. No podemos confirmar si tu respuesta se guardó. Si la vuelves a enviar, podría procesarse dos veces.') + '</div>';
+      botonEnviar.disabled = false;
+      botonEnviar.textContent = textos[idiomaActual].boton;
+      return;
+    }
 
     let resultado = null;
 
@@ -417,7 +433,7 @@
       resultado = null;
     }
 
-    if (!respuesta.ok) {
+    if (!respuesta.ok || !resultado?.ok) {
       const textoError = resultado?.error || textos[idiomaActual].errorGuardar;
       mensaje.innerHTML = '<div style="padding:14px 16px; border-radius:12px; background:#fee2e2; color:#991b1b; border:1px solid #fca5a5; font-weight:bold;">' + textoError + '</div>';
       if (botonEnviar) {

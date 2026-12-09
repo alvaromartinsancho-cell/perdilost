@@ -1,12 +1,26 @@
+import { authorizeRecovery } from './_recovery-auth.js';
+import { isOperationEnabled, sendUnavailable } from './_maintenance.js';
+import { serviceOrigin } from './_config.js';
+import { bodyWithinLimit } from './_request-size.js';
+
 export default async function handler(req, res) {
+  res.setHeader?.('Cache-Control', 'no-store');
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Método no permitido' });
   }
 
   try {
-    const { code, recovered, comments, language } = req.body || {};
+    const { code, token, recovered, comments, language } = req.body || {};
 
     const idioma = language === 'en' ? 'en' : 'es';
+
+    if (!isOperationEnabled('recovery')) {
+      return sendUnavailable(res, idioma);
+    }
+
+    if (!bodyWithinLimit(req)) {
+      return res.status(413).json({ error: idioma === 'en' ? 'Request too large.' : 'Solicitud demasiado grande.' });
+    }
 
     const textos = {
       es: {
@@ -14,6 +28,8 @@ export default async function handler(req, res) {
         invalidFormat: 'Formato de datos no válido',
         dataTooLong: 'Los datos enviados son demasiado largos',
         invalidCode: 'No se ha encontrado un objeto asociado a este código.',
+        invalidToken: 'El enlace de recuperación no es válido.',
+        expiredToken: 'El enlace de recuperación ha caducado.',
         serverConfig: 'Error de configuración del servidor',
         saveError: 'Error al guardar la confirmación.',
         success: 'Confirmación guardada correctamente.'
@@ -23,13 +39,15 @@ export default async function handler(req, res) {
         invalidFormat: 'Invalid data format',
         dataTooLong: 'The submitted data is too long',
         invalidCode: 'No item was found for this code.',
+        invalidToken: 'The recovery link is not valid.',
+        expiredToken: 'The recovery link has expired.',
         serverConfig: 'Server configuration error',
         saveError: 'Error saving the confirmation.',
         success: 'Confirmation saved correctly.'
       }
     };
 
-    if (!code || typeof recovered !== 'boolean') {
+    if (!code || !token || typeof recovered !== 'boolean') {
       return res.status(400).json({
         error: textos[idioma].missingFields
       });
@@ -37,6 +55,7 @@ export default async function handler(req, res) {
 
     if (
       typeof code !== 'string' ||
+      typeof token !== 'string' ||
       (comments !== undefined && comments !== null && typeof comments !== 'string')
     ) {
       return res.status(400).json({
@@ -53,15 +72,6 @@ export default async function handler(req, res) {
       });
     }
 
-    const supabaseUrl = process.env.SUPABASE_URL;
-    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-    if (!supabaseUrl || !serviceRoleKey) {
-      return res.status(500).json({
-        error: textos[idioma].serverConfig
-      });
-    }
-
     const codeNormalizado = code.trim();
     const commentsNormalizados = comments ? comments.trim() : null;
 
@@ -71,32 +81,22 @@ export default async function handler(req, res) {
       });
     }
 
-    const respuestaCode = await fetch(
-      `${supabaseUrl}/rest/v1/codes?code=eq.${encodeURIComponent(codeNormalizado)}&select=code,status`,
-      {
-        method: 'GET',
-        headers: {
-          apikey: serviceRoleKey,
-          Authorization: `Bearer ${serviceRoleKey}`,
-          'Content-Type': 'application/json'
-        }
+    const authorization = await authorizeRecovery(token, codeNormalizado);
+
+    if (!authorization.ok) {
+      if (authorization.error === 'server_config' || authorization.error === 'upstream') {
+        return res.status(500).json({ error: textos[idioma].serverConfig });
       }
-    );
 
-    if (!respuestaCode.ok) {
-      return res.status(500).json({
-        error: textos[idioma].serverConfig
-      });
-    }
-
-    const codes = await respuestaCode.json();
-    const codeRow = Array.isArray(codes) && codes.length > 0 ? codes[0] : null;
-
-    if (!codeRow || codeRow.status !== 'registered') {
       return res.status(400).json({
-        error: textos[idioma].invalidCode
+        error: authorization.error === 'expired_token'
+          ? textos[idioma].expiredToken
+          : textos[idioma].invalidToken
       });
     }
+
+    const supabaseUrl = serviceOrigin('SUPABASE_URL');
+    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
     const respuestaItem = await fetch(
       `${supabaseUrl}/rest/v1/items?code=eq.${encodeURIComponent(codeNormalizado)}&select=code`,
@@ -138,7 +138,8 @@ export default async function handler(req, res) {
         headers: {
           apikey: serviceRoleKey,
           Authorization: `Bearer ${serviceRoleKey}`,
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json',
+          Prefer: 'return=representation'
         },
         body: JSON.stringify(datosActualizar)
       }
@@ -148,6 +149,12 @@ export default async function handler(req, res) {
       return res.status(500).json({
         error: textos[idioma].saveError
       });
+    }
+
+    const updatedItems = await respuestaUpdate.json();
+    if (!Array.isArray(updatedItems) || updatedItems.length !== 1 ||
+        updatedItems[0].code !== codeNormalizado) {
+      return res.status(500).json({ error: textos[idioma].saveError });
     }
 
     return res.status(200).json({

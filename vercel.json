@@ -1,4 +1,9 @@
 {
+  "git": {
+    "deploymentEnabled": {
+      "hotfix/recovery-authorization": false
+    }
+  },
   "crons": [
     {
       "path": "/api/send-recovery-reminders",
@@ -13,6 +18,10 @@
     {
       "src": "/maintenance.html",
       "dest": "/maintenance.html"
+    },
+    {
+      "src": "/recuperado.html",
+      "dest": "/recuperado.html"
     },
     {
       "src": "/(.*)",

@@ -1,11 +1,25 @@
+import { authorizeRecovery } from './_recovery-auth.js';
+import { isOperationEnabled, sendUnavailable } from './_maintenance.js';
+import { serviceOrigin } from './_config.js';
+
 export default async function handler(req, res) {
+  res.setHeader?.('Cache-Control', 'no-store');
   if (req.method !== 'GET') {
     return res.status(405).json({ error: 'Método no permitido' });
   }
 
   try {
     const { code, language } = req.query || {};
+    const authorizationHeader = req.headers?.authorization;
+    const token = typeof authorizationHeader === 'string' &&
+      authorizationHeader.startsWith('Bearer ')
+      ? authorizationHeader.slice(7)
+      : null;
     const idioma = language === 'en' ? 'en' : 'es';
+
+    if (!isOperationEnabled('recovery')) {
+      return sendUnavailable(res, idioma);
+    }
 
     const textos = {
       es: {
@@ -13,6 +27,8 @@ export default async function handler(req, res) {
         invalidFormat: 'Formato de datos no válido',
         dataTooLong: 'Los datos enviados son demasiado largos',
         invalidCode: 'No se ha encontrado un objeto asociado a este código.',
+        invalidToken: 'El enlace de recuperación no es válido.',
+        expiredToken: 'El enlace de recuperación ha caducado.',
         serverConfig: 'Error de configuración del servidor'
       },
       en: {
@@ -20,17 +36,19 @@ export default async function handler(req, res) {
         invalidFormat: 'Invalid data format',
         dataTooLong: 'The submitted data is too long',
         invalidCode: 'No item was found for this code.',
+        invalidToken: 'The recovery link is not valid.',
+        expiredToken: 'The recovery link has expired.',
         serverConfig: 'Server configuration error'
       }
     };
 
-    if (!code) {
+    if (!code || !token) {
       return res.status(400).json({
         error: textos[idioma].missingFields
       });
     }
 
-    if (typeof code !== 'string') {
+    if (typeof code !== 'string' || typeof token !== 'string') {
       return res.status(400).json({
         error: textos[idioma].invalidFormat
       });
@@ -42,15 +60,6 @@ export default async function handler(req, res) {
       });
     }
 
-    const supabaseUrl = process.env.SUPABASE_URL;
-    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-    if (!supabaseUrl || !serviceRoleKey) {
-      return res.status(500).json({
-        error: textos[idioma].serverConfig
-      });
-    }
-
     const codeNormalizado = code.trim();
 
     if (!codeNormalizado) {
@@ -59,32 +68,22 @@ export default async function handler(req, res) {
       });
     }
 
-    const respuestaCode = await fetch(
-      `${supabaseUrl}/rest/v1/codes?code=eq.${encodeURIComponent(codeNormalizado)}&select=code,status`,
-      {
-        method: 'GET',
-        headers: {
-          apikey: serviceRoleKey,
-          Authorization: `Bearer ${serviceRoleKey}`,
-          'Content-Type': 'application/json'
-        }
+    const authorization = await authorizeRecovery(token, codeNormalizado);
+
+    if (!authorization.ok) {
+      if (authorization.error === 'server_config' || authorization.error === 'upstream') {
+        return res.status(500).json({ error: textos[idioma].serverConfig });
       }
-    );
 
-    if (!respuestaCode.ok) {
-      return res.status(500).json({
-        error: textos[idioma].serverConfig
-      });
-    }
-
-    const codes = await respuestaCode.json();
-    const codeRow = Array.isArray(codes) && codes.length > 0 ? codes[0] : null;
-
-    if (!codeRow || codeRow.status !== 'registered') {
       return res.status(400).json({
-        error: textos[idioma].invalidCode
+        error: authorization.error === 'expired_token'
+          ? textos[idioma].expiredToken
+          : textos[idioma].invalidToken
       });
     }
+
+    const supabaseUrl = serviceOrigin('SUPABASE_URL');
+    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
     const respuestaItem = await fetch(
       `${supabaseUrl}/rest/v1/items?code=eq.${encodeURIComponent(codeNormalizado)}&select=code,description,preferred_language`,
