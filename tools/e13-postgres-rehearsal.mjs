@@ -29,8 +29,7 @@ try {
   for (const script of [
     '00_schema_candidate.sql','01_permissions_candidate.sql','02_seed_synthetic.sql',
     'register_code_candidate.sql','04_outbox_candidate.sql','05_outbox_worker_candidate.sql',
-    '06_register_outbox_candidate.sql','09_found_outbox_candidate.sql',
-    '07_loss_cycles_candidate.sql','08_abuse_quota_candidate.sql',
+    '06_register_outbox_candidate.sql','13_production_candidate.sql',
     '13_staging_cycle_regression.sql'
   ]) {
     psql(database, ['-f', path.join(root, 'sql', script)]);

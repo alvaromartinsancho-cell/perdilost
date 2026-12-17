@@ -129,17 +129,40 @@ async function visit(cdp, url) {
 }
 
 async function click(cdp, selector, index = 0) {
-  const point = await cdp.evaluate(`(() => {
+  // The page starts a delayed smooth scroll when switching forms. A click
+  // aimed during that animation can land on the previous position instead.
+  let previous;
+  let stableFrames = 0;
+  let point;
+  try { await until(async () => {
+    const current = await cdp.evaluate(`(() => {
     const e = document.querySelectorAll(${JSON.stringify(selector)})[${index}];
     if (!e) return null;
-    e.scrollIntoView({block:'center'});
-    const r=e.getBoundingClientRect();
+    if (!e.getBoundingClientRect().width) return null;
+    let r=e.getBoundingClientRect();
+    let centerX=r.left+r.width/2,centerY=r.top+r.height/2;
+    if (centerY < 0 || centerY > innerHeight ||
+        !e.contains(document.elementFromPoint(centerX,centerY))) {
+      e.scrollIntoView({behavior:'instant',block:'center'});
+      r=e.getBoundingClientRect();
+    }
     if (!r.width || !r.height) return null;
-    return {x:r.left+r.width/2,y:r.top+r.height/2};
+    const x=r.left+r.width/2,y=r.top+r.height/2;
+    return {x,y,scrollY:window.scrollY,hit:e.contains(document.elementFromPoint(x,y))};
   })()`);
+    if (!current?.hit) { stableFrames = 0; previous = current; return false; }
+    stableFrames = previous && Math.abs(current.x - previous.x) < 1 &&
+      Math.abs(current.y - previous.y) < 1 &&
+      Math.abs(current.scrollY - previous.scrollY) < 1 ? stableFrames + 1 : 0;
+    previous = current;
+    point = { x: current.x, y: current.y };
+    return stableFrames >= 3;
+  }, `stable clickable ${selector}`, 4000); }
+  catch (error) { process.stderr.write(`Click target ${selector}: ${JSON.stringify(previous)}\n`); throw error; }
   assert.ok(point, `Clickable element missing: ${selector}`);
   await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', clickCount: 1 });
   await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point, button: 'left', clickCount: 1 });
+  await cdp.evaluate('new Promise(resolve => requestAnimationFrame(() => resolve(true)))');
 }
 
 async function fill(cdp, id, value) {
@@ -273,8 +296,22 @@ try {
   await click(cdp, '#popup-aviso-sin-contacto button', 0);
   assert.equal(await cdp.evaluate('!!document.querySelector("#popup-aviso-sin-contacto")'), false); checks++;
   await click(cdp, '#btn-enviar-aviso');
-  await until(() => cdp.evaluate('!!document.querySelector("#popup-aviso-sin-contacto")'),
-    'reopened no-contact modal');
+  try {
+    await until(() => cdp.evaluate('!!document.querySelector("#popup-aviso-sin-contacto")'),
+      'reopened no-contact modal');
+  } catch (error) {
+    process.stderr.write(JSON.stringify(await cdp.evaluate(`({
+      active:document.activeElement?.id,
+      buttonDisabled:document.querySelector('#btn-enviar-aviso')?.disabled,
+      buttonText:document.querySelector('#btn-enviar-aviso')?.textContent,
+      privacy:document.querySelector('#privacy-accepted-encontrado')?.checked,
+      code:document.querySelector('#codigo-encontrado')?.value,
+      message:document.querySelector('#mensaje-encontrado')?.value,
+      status:document.querySelector('#mensaje-encontrado-formulario')?.textContent,
+      confirmed:avisoEncontradoSinContactoConfirmado
+    })`)) + '\n');
+    throw error;
+  }
   await click(cdp, '#popup-aviso-sin-contacto button', 1);
   await until(() => cdp.evaluate('!!document.querySelector("#mensaje-encontrado-formulario .mensaje-ok")'), 'found notice success');
   assert.equal(app.getState().found_reports.length, 1); checks++;
