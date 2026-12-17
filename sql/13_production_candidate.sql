@@ -15,8 +15,9 @@ do $preflight$ begin
     raise exception 'Perdilost base schema incomplete';
   end if;
 end $preflight$;
--- LOCAL CANDIDATE. Requires 00, 01, 04 and 05 in an isolated database.
--- Does not call a mail provider or change the current API.
+-- E13 found-report outbox definitions for the independent Perdilost database.
+-- The required base schema and outbox tables must already exist.
+-- This SQL does not call a mail provider.
 alter table public.found_reports add column request_key uuid;
 alter table public.found_reports add column finder_privacy_accepted_at timestamptz;
 alter table public.found_reports add column finder_privacy_version text;
@@ -103,8 +104,8 @@ $$;
 
 -- A future API must obtain a stable request UUID before its first attempt.
 -- The returned UUID means persisted and queued, never delivered.
--- LOCAL OPTION C CANDIDATE ONLY. Requires 00, 01, 04, 05 and 09 in an isolated database.
--- Does not change the live API or infer dates/cycle membership for old notices.
+-- E13 option C cycle definitions. The required base and outbox schema must exist.
+-- Historical notice dates and cycle membership are not inferred.
 
 create table public.loss_cycles (
   id uuid primary key default gen_random_uuid(),
@@ -375,8 +376,8 @@ grant execute on function public.record_perdilost_found_cycle_outbox(uuid,text,t
   public.confirm_perdilost_loss_cycle(text,uuid,bigint,boolean,text,timestamptz),
   public.queue_perdilost_cycle_reminder(uuid,timestamptz) to service_role;
 
--- LOCAL CANDIDATE ONLY. No public API calls this function yet.
--- The backend must HMAC identifiers with a separate secret before calling it;
+-- E13 optional quota functions; API use remains controlled by feature flags.
+-- The backend must HMAC identifiers with a separate secret before calling them;
 -- never store a raw code, token or IP in this table.
 create table public.public_request_buckets (
   route text not null check (route in ('register','found','recovery')),
@@ -510,7 +511,7 @@ grant execute on function public.purge_perdilost_quota(timestamptz)
 
 -- Future operation: call purge once per day in an isolated worker.
 -- This migration does not add a remote cron or WAF rule.
--- Staging-only delta over candidates 07 and 09 already installed.
+-- Final E13 function definitions, matching the validated staging behavior.
 alter table public.found_reports add column if not exists finder_privacy_accepted_at timestamptz;
 alter table public.found_reports add column if not exists finder_privacy_version text;
 create or replace function public.record_perdilost_found_outbox(
