@@ -41,6 +41,14 @@
       "dest": "/recuperado.html"
     },
     {
+      "src": "/assets/(.*)",
+      "dest": "/assets/$1"
+    },
+    {
+      "src": "/revision-aviso.html",
+      "dest": "/revision-aviso.html"
+    },
+    {
       "src": "/(.*)",
       "dest": "/maintenance.html"
     }

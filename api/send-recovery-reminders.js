@@ -1,8 +1,11 @@
 import { createRecoveryToken } from './_recovery-token.js';
+import { timingSafeEqual } from 'node:crypto';
 import { isOperationEnabled, sendUnavailable } from './_maintenance.js';
 import { serviceOrigin } from './_config.js';
+import { drainOutbox } from './_outbox-runner.js';
 
 export default async function handler(req, res) {
+  res.setHeader?.('Cache-Control', 'no-store');
   const idioma = req.query?.language === 'en' ? 'en' : 'es';
 
   try {
@@ -46,9 +49,6 @@ export default async function handler(req, res) {
 
     const cronSecret = process.env.CRON_SECRET;
 
-    const secretRecibidoPorQuery =
-      typeof req.query?.secret === 'string' ? req.query.secret : '';
-
     const authorizationHeader =
       typeof req.headers?.authorization === 'string' ? req.headers.authorization : '';
 
@@ -64,9 +64,10 @@ export default async function handler(req, res) {
       });
     }
 
-    const autorizado =
-      secretRecibidoPorQuery === cronSecret ||
-      secretRecibidoPorHeader === cronSecret;
+    const provided = Buffer.from(secretRecibidoPorHeader);
+    const expected = Buffer.from(cronSecret);
+    const autorizado = provided.length === expected.length &&
+      timingSafeEqual(provided, expected);
 
     if (!autorizado) {
       return res.status(401).json({
@@ -88,6 +89,32 @@ export default async function handler(req, res) {
         ok: false,
         error: textos[idioma].serverConfig
       });
+    }
+
+    if (process.env.PERDILOST_CYCLES_ENABLED === '1') {
+      const headers = { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}`,
+        'Content-Type': 'application/json' };
+      const cutoff = new Date(Date.now() - 86400000).toISOString();
+      const reportsResponse = await fetch(
+        `${supabaseUrl}/rest/v1/found_reports?select=id&loss_cycle_id=not.is.null` +
+        `&created_at=lte.${encodeURIComponent(cutoff)}&order=created_at.asc&limit=100`,
+        { headers }
+      );
+      if (!reportsResponse.ok) return res.status(502).json({ ok: false, error: textos[idioma].readFoundReportsError });
+      const reports = await reportsResponse.json();
+      let queued = 0;
+      for (const report of reports) {
+        const response = await fetch(`${supabaseUrl}/rest/v1/rpc/queue_perdilost_cycle_reminder`, {
+          method: 'POST', headers, body: JSON.stringify({ p_report_id: report.id })
+        });
+        if (!response.ok) return res.status(502).json({ ok: false, error: textos[idioma].serverConfig });
+        if (await response.json()) queued += 1;
+      }
+      if (process.env.PERDILOST_EMAIL_DELIVERY_ENABLED !== '1') {
+        return res.status(200).json({ ok: true, queued, delivery: 'disabled' });
+      }
+      const outcome = await drainOutbox();
+      return res.status(200).json({ ok: true, queued, outbox: outcome });
     }
 
     if (!resendApiKey) {

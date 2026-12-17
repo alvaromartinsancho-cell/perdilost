@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>perdilost.com</title>
   <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+  <link rel="stylesheet" href="/assets/fontawesome/css/all.min.css">
 </head>
 <body>
   <div class="contenedor">
@@ -70,7 +70,7 @@
 
 <div class="bloque-info bloque-opciones">
 <div class="texto-secundario" id="texto-privacidad">
-    Una de las bases de perdilost.com es la privacidad. Si alguien encuentra tu objeto, no podrá acceder nunca a los datos que hayas introducido al registrar tu código. Solo podrá enviar un mensaje a través de perdilost.com para que podamos hacértelo llegar.<span class="salto-suave">También protegemos la privacidad de quien encuentra el objeto: el propietario solo recibirá la información que esa persona decida escribir en el mensaje para facilitar la recuperación. No recibirá su email, teléfono u otros datos salvo que los incluya voluntariamente.</span>
+    Una de las bases de perdilost.com es la privacidad. Si alguien encuentra tu objeto, no podrá acceder nunca a los datos que hayas introducido al registrar tu código. Solo podrá enviar un aviso a través de perdilost.com para que podamos hacértelo llegar.<span class="salto-suave">El propietario recibirá el mensaje y, si quien encuentra el objeto los facilita voluntariamente en los campos opcionales, su nombre, teléfono y correo electrónico.</span>
   </div>
 
   <hr>
@@ -92,6 +92,9 @@
 <script>
   let idiomaActual = 'es';
 let formularioActivo = '';
+let avisoEncontradoSinContactoConfirmado = false;
+let avisoRequestId = null;
+let avisoRequestPayload = null;
     const textos = {
   es: {
     bienvenidaTitulo: 'Bienvenido a Perdilost',
@@ -100,7 +103,7 @@ let formularioActivo = '';
     seleccionaOpcion: 'Selecciona una opción:',
     botonRegistrar: 'Registrar mi código',
     botonEncontrado: 'Devolver a su dueño',
-    privacidadTexto: 'Una de las bases de perdilost.com es la privacidad. Si alguien encuentra tu objeto, no podrá acceder nunca a los datos que hayas introducido al registrar tu código. Solo podrá enviar un mensaje a través de perdilost.com para que podamos hacértelo llegar.<span class="salto-suave">También protegemos la privacidad de quien encuentra el objeto: el propietario solo recibirá la información que esa persona decida escribir en el mensaje para facilitar la recuperación. No recibirá su email, teléfono u otros datos salvo que los incluya voluntariamente.</span>',
+    privacidadTexto: 'Una de las bases de perdilost.com es la privacidad. Si alguien encuentra tu objeto, no podrá acceder nunca a los datos que hayas introducido al registrar tu código. Solo podrá enviar un aviso a través de perdilost.com para que podamos hacértelo llegar.<span class="salto-suave">El propietario recibirá el mensaje y, si quien encuentra el objeto los facilita voluntariamente en los campos opcionales, su nombre, teléfono y correo electrónico.</span>',
 pasosTitulo: 'Cómo funciona',
 carruselSiguienteLabel: 'Ver siguiente paso',
 paso1Titulo: 'Pega',
@@ -117,7 +120,7 @@ formPropietarioTextoLegal: 'Debes aceptar la información básica sobre protecci
 formEncontradoTitulo: 'Devolver a su dueño',
 formEncontradoIntro: 'Introduce el código del objeto y tus datos.',
 formEncontradoTexto1: 'Introduce el código que aparece en la etiqueta de la pertenencia que has encontrado, tu nombre (opcional), tu email (opcional) y el mensaje que quieres que reenviemos al propietario con las instrucciones para poder recuperar su pertenencia.',
-formEncontradoTexto2: 'Tus datos serán privados. El propietario solo recibirá el mensaje que tú decidas enviarle a través de nuestra web.',
+formEncontradoTexto2: 'El propietario recibirá tu mensaje y los datos de contacto que decidas rellenar en los campos opcionales.',
 formEncontradoTextoLegal: 'Antes de enviar el aviso, puedes consultar la información básica sobre protección de datos aplicable a este formulario.',
 checkboxPrivacidadEncontrado: 'He leído la información básica sobre protección de datos y acepto el tratamiento de los datos que facilite para gestionar este aviso a través del servicio Perdilost.',
 placeholderCodigo: 'Ejemplo: 1234567890',
@@ -156,7 +159,11 @@ proteccionDatosInfoAdicionalValor: 'puedes consultar la política de privacidad 
 proteccionDatosPoliticaTexto: 'Ver política de privacidad completa',
 checkboxPrivacidadRegistro: 'He leído la información básica sobre protección de datos y acepto el tratamiento de mis datos para registrar mi código y gestionar las comunicaciones necesarias del servicio Perdilost.',
 mensajePrivacidadObligatoria: 'Debes aceptar la información de protección de datos para registrar tu código.',
-mensajePrivacidadObligatoriaEncontrado: 'Debes aceptar la información de protección de datos para enviar el aviso.'
+mensajePrivacidadObligatoriaEncontrado: 'Debes aceptar la información de protección de datos para enviar el aviso.',
+mensajeAvisoSinContactoTitulo: 'Antes de enviar el aviso',
+mensajeAvisoSinContacto: 'Si no has rellenado tus datos de contacto, que son opcionales, el propietario solo recibirá la información que hayas escrito en este mensaje. Asegúrate de explicar claramente cómo puede recuperar el objeto. Por ejemplo: “He dejado el objeto en el Bar XX, pregunta por él en la barra” o “Lo he dejado en la recepción del Hotel XX”.',
+botonConfirmarAvisoSinContacto: 'He indicado cómo recuperarlo. Enviar',
+botonRevisarAvisoSinContacto: 'Revisar mensaje'
   },
   en: {
     bienvenidaTitulo: 'Welcome to Perdilost',
@@ -165,7 +172,7 @@ mensajePrivacidadObligatoriaEncontrado: 'Debes aceptar la información de protec
     seleccionaOpcion: 'Choose an option:',
     botonRegistrar: 'Register my code',
     botonEncontrado: 'Return it to its owner',
-    privacidadTexto: 'One of the foundations of perdilost.com is privacy. If someone finds your item, they will never be able to access the details you entered when registering your code. They can only send a message through perdilost.com so we can forward it to you.<span class="salto-suave">We also protect the privacy of the person who finds the item: the owner will only receive the information that person chooses to write in the message to help recover the item. They will not receive their email, phone number or other details unless they include them voluntarily.</span>',
+    privacidadTexto: 'One of the foundations of perdilost.com is privacy. If someone finds your item, they cannot access the details you entered when registering your code. They can only send a notice through perdilost.com so we can forward it to you.<span class="salto-suave">The owner receives the message and, if the finder voluntarily fills in the optional fields, their name, phone number and email address.</span>',
 pasosTitulo: 'How it works',
 carruselSiguienteLabel: 'View next step',
 paso1Titulo: 'Stick',
@@ -182,7 +189,7 @@ formPropietarioTextoLegal: 'You must accept the basic data protection informatio
 formEncontradoTitulo: 'Return it to its owner',
 formEncontradoIntro: 'Enter the item code and your details.',
 formEncontradoTexto1: 'Enter the code shown on the tag of the item you found, your name (optional), your email (optional), and the message you want us to forward to the owner with instructions so they can recover their item.',
-formEncontradoTexto2: 'Your details will remain private. The owner will only receive the message that you choose to send through our website.',
+formEncontradoTexto2: 'The owner receives your message and any contact details you choose to enter in the optional fields.',
 formEncontradoTextoLegal: 'Before sending the notice, you can read the basic data protection information applicable to this form.',
 checkboxPrivacidadEncontrado: 'I have read the basic data protection information and I accept the processing of the data I provide to manage this notice through the Perdilost service.',
 placeholderCodigo: 'Example: 1234567890',
@@ -221,7 +228,11 @@ proteccionDatosInfoAdicionalValor: 'you can read the full privacy policy using t
 proteccionDatosPoliticaTexto: 'View full privacy policy',
 checkboxPrivacidadRegistro: 'I have read the basic data protection information and I accept the processing of my data to register my code and manage the communications necessary for the Perdilost service.',
 mensajePrivacidadObligatoria: 'You must accept the data protection information to register your code.',
-mensajePrivacidadObligatoriaEncontrado: 'You must accept the data protection information to send the notice.'
+mensajePrivacidadObligatoriaEncontrado: 'You must accept the data protection information to send the notice.',
+mensajeAvisoSinContactoTitulo: 'Before sending the notice',
+mensajeAvisoSinContacto: 'If you have not filled in your contact details, which are optional, the owner will only receive the information you wrote in this message. Please make sure you clearly explain how the item can be recovered. For example: “I left the item at XX Bar; please ask at the counter” or “I left it at the reception desk of XX Hotel”.',
+botonConfirmarAvisoSinContacto: 'I explained how to recover it. Send',
+botonRevisarAvisoSinContacto: 'Review message'
   }
 };
     function aplicarTextosGenerales() {
@@ -280,6 +291,7 @@ function avanzarCarruselPasos() {
 }
 function cambiarIdioma(idioma) {
   idiomaActual = idioma;
+  document.documentElement.lang = idioma;
 
   document.getElementById('btn-idioma-es')?.classList.toggle('idioma-activo', idioma === 'es');
   document.getElementById('btn-idioma-en')?.classList.toggle('idioma-activo', idioma === 'en');
@@ -297,6 +309,7 @@ function marcarCampoError(id) {
   const elemento = document.getElementById(id);
   if (elemento) {
     elemento.classList.add('campo-error');
+    elemento.setAttribute('aria-invalid', 'true');
   }
 }
 
@@ -304,6 +317,7 @@ function limpiarCampoError(id) {
   const elemento = document.getElementById(id);
   if (elemento) {
     elemento.classList.remove('campo-error');
+    elemento.removeAttribute('aria-invalid');
   }
 }
 
@@ -322,8 +336,78 @@ function limpiarGrupoError(id) {
 }
 
     aplicarTextosGenerales();
-    
+
+function cerrarPopupAvisoSinContacto() {
+  const popup = document.getElementById('popup-aviso-sin-contacto');
+  if (popup) {
+    popup.remove();
+    document.getElementById('btn-enviar-aviso')?.focus();
+  }
+
+  const botonEnviarAviso = document.getElementById('btn-enviar-aviso');
+  if (botonEnviarAviso) {
+    botonEnviarAviso.disabled = false;
+    botonEnviarAviso.textContent = textos[idiomaActual].botonEnviarAviso;
+  }
+}
+
+function mostrarPopupAvisoSinContacto() {
+  cerrarPopupAvisoSinContacto();
+
+  const popup = document.createElement('div');
+  popup.id = 'popup-aviso-sin-contacto';
+  popup.setAttribute('role', 'dialog');
+  popup.setAttribute('aria-modal', 'true');
+  popup.setAttribute('aria-labelledby', 'popup-aviso-sin-contacto-titulo');
+
+  popup.innerHTML = `
+    <div style="position:fixed; inset:0; background:rgba(15,23,42,0.55); z-index:9999; display:flex; align-items:center; justify-content:center; padding:20px;">
+      <div style="background:#ffffff; max-width:560px; width:100%; border-radius:18px; box-shadow:0 24px 70px rgba(15,23,42,0.35); padding:24px; color:#1f2937; line-height:1.6;">
+        <div style="display:flex; align-items:flex-start; gap:12px; margin-bottom:10px;">
+          <div style="width:36px; height:36px; border-radius:999px; background:#fff7ed; color:#ea580c; display:flex; align-items:center; justify-content:center; flex:0 0 auto;">
+            <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+          </div>
+          <div>
+            <h3 id="popup-aviso-sin-contacto-titulo" style="margin:0 0 8px 0; color:#1f2d3d; font-size:1.15rem;">${textos[idiomaActual].mensajeAvisoSinContactoTitulo}</h3>
+            <p style="margin:0;">${textos[idiomaActual].mensajeAvisoSinContacto}</p>
+          </div>
+        </div>
+        <div style="display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap; margin-top:22px;">
+          <button type="button" onclick="cerrarPopupAvisoSinContacto()" style="background:#e5e7eb; color:#1f2937;">${textos[idiomaActual].botonRevisarAvisoSinContacto}</button>
+          <button type="button" onclick="confirmarAvisoSinContactoYEnviar()">${textos[idiomaActual].botonConfirmarAvisoSinContacto}</button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  document.body.appendChild(popup);
+  const botones = [...popup.querySelectorAll('button')];
+  popup.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      cerrarPopupAvisoSinContacto();
+    } else if (event.key === 'Tab' && botones.length > 1) {
+      if (event.shiftKey && document.activeElement === botones[0]) {
+        event.preventDefault();
+        botones[botones.length - 1].focus();
+      } else if (!event.shiftKey && document.activeElement === botones[botones.length - 1]) {
+        event.preventDefault();
+        botones[0].focus();
+      }
+    }
+  });
+  botones[0]?.focus();
+}
+
+function confirmarAvisoSinContactoYEnviar() {
+  avisoEncontradoSinContactoConfirmado = true;
+  cerrarPopupAvisoSinContacto();
+  comprobarCodigoEncontrado();
+}
+
     function mostrarPropietario() {
+      cerrarPopupAvisoSinContacto();
+      avisoEncontradoSinContactoConfirmado = false;
       document.getElementById('btn-propietario').classList.add('activo');
       formularioActivo = 'propietario';
       document.getElementById('btn-encontrado').classList.remove('activo');
@@ -365,23 +449,25 @@ function limpiarGrupoError(id) {
   <span>${textos[idiomaActual].checkboxPrivacidadRegistro}</span>
 </label>
 
-<input type="text" id="codigo" placeholder="${textos[idiomaActual].placeholderCodigo}" required><br><br>
-<input type="text" id="nombre" placeholder="${textos[idiomaActual].placeholderNombre}" required><br><br>
-<input type="text" id="telefono" placeholder="${textos[idiomaActual].placeholderTelefono}"><br><br>
-<input type="email" id="contacto" placeholder="${textos[idiomaActual].placeholderContacto}" required><br><br>
-<input type="email" id="contacto-repetir" placeholder="${textos[idiomaActual].placeholderContactoRepetir}" required><br><br>
+<input type="text" id="codigo" placeholder="${textos[idiomaActual].placeholderCodigo}" aria-label="${textos[idiomaActual].placeholderCodigo}" required><br><br>
+<input type="text" id="nombre" placeholder="${textos[idiomaActual].placeholderNombre}" aria-label="${textos[idiomaActual].placeholderNombre}" required><br><br>
+<input type="text" id="telefono" placeholder="${textos[idiomaActual].placeholderTelefono}" aria-label="${textos[idiomaActual].placeholderTelefono}"><br><br>
+<input type="email" id="contacto" placeholder="${textos[idiomaActual].placeholderContacto}" aria-label="${textos[idiomaActual].placeholderContacto}" required><br><br>
+<input type="email" id="contacto-repetir" placeholder="${textos[idiomaActual].placeholderContactoRepetir}" aria-label="${textos[idiomaActual].placeholderContactoRepetir}" required><br><br>
 <div id="mensaje-email-coincide" style="display:none; color:#991b1b; margin-top:-8px; margin-bottom:14px; font-size:14px;">${textos[idiomaActual].mensajeEmailsNoCoinciden}</div>
-<textarea id="descripcion" placeholder="${textos[idiomaActual].placeholderDescripcion}" required></textarea>
+<textarea id="descripcion" placeholder="${textos[idiomaActual].placeholderDescripcion}" aria-label="${textos[idiomaActual].placeholderDescripcion}" required></textarea>
 <button type="button" id="btn-guardar-codigo" onclick="guardarCodigo()">${textos[idiomaActual].botonCrearRegistro}</button>
-<div id="mensaje-registro" style="margin-top:18px;"></div>
+<div id="mensaje-registro" role="status" aria-live="polite" style="margin-top:18px;"></div>
 </div>
 `;
       desplazarAFormularioEnMovil();
     }
 
     function mostrarEncontrado() {
+      cerrarPopupAvisoSinContacto();
       document.getElementById('btn-encontrado').classList.add('activo');
       formularioActivo = 'encontrado';
+      avisoEncontradoSinContactoConfirmado = false;
       document.getElementById('btn-propietario').classList.remove('activo');
       document.getElementById('zona').innerHTML = `
         <div class="tarjeta-formulario">
@@ -422,13 +508,13 @@ function limpiarGrupoError(id) {
   <span>${textos[idiomaActual].checkboxPrivacidadEncontrado}</span>
 </label>
 
-<input type="text" id="codigo-encontrado" placeholder="${textos[idiomaActual].placeholderCodigoEncontrado}" required><br><br>
-<input type="text" id="nombre-encontrado" placeholder="${textos[idiomaActual].placeholderNombreEncontrado}"><br><br>
-<input type="text" id="telefono-encontrado" placeholder="${textos[idiomaActual].placeholderTelefonoEncontrado}"><br><br>
-<input type="email" id="contacto-encontrado" placeholder="${textos[idiomaActual].placeholderContactoEncontrado}"><br><br>
-<textarea id="mensaje-encontrado" placeholder="${textos[idiomaActual].placeholderMensajeEncontrado}" required></textarea>
+<input type="text" id="codigo-encontrado" placeholder="${textos[idiomaActual].placeholderCodigoEncontrado}" aria-label="${textos[idiomaActual].placeholderCodigoEncontrado}" required><br><br>
+<input type="text" id="nombre-encontrado" placeholder="${textos[idiomaActual].placeholderNombreEncontrado}" aria-label="${textos[idiomaActual].placeholderNombreEncontrado}"><br><br>
+<input type="text" id="telefono-encontrado" placeholder="${textos[idiomaActual].placeholderTelefonoEncontrado}" aria-label="${textos[idiomaActual].placeholderTelefonoEncontrado}"><br><br>
+<input type="email" id="contacto-encontrado" placeholder="${textos[idiomaActual].placeholderContactoEncontrado}" aria-label="${textos[idiomaActual].placeholderContactoEncontrado}"><br><br>
+<textarea id="mensaje-encontrado" placeholder="${textos[idiomaActual].placeholderMensajeEncontrado}" aria-label="${textos[idiomaActual].placeholderMensajeEncontrado}" required></textarea>
 <button type="button" id="btn-enviar-aviso" onclick="comprobarCodigoEncontrado()">${textos[idiomaActual].botonEnviarAviso}</button>
-<div id="mensaje-encontrado-formulario" style="margin-top:18px;"></div>
+<div id="mensaje-encontrado-formulario" role="status" aria-live="polite" style="margin-top:18px;"></div>
         </div>
       `;
       desplazarAFormularioEnMovil();
@@ -499,7 +585,9 @@ if (contacto !== contactoRepetir) {
   return;
 }
 
-const respuestaRegistro = await fetch('/api/register-code', {
+let respuestaRegistro;
+try {
+respuestaRegistro = await fetch('/api/register-code', {
   method: 'POST',
   headers: {
     'Content-Type': 'application/json'
@@ -515,6 +603,12 @@ const respuestaRegistro = await fetch('/api/register-code', {
     privacy_accepted: !!privacyAccepted
   })
 });
+} catch (e) {
+  mensajeRegistro.innerHTML = `<div class="mensaje-error">${idiomaActual === 'en' ? 'Network error. Please try again.' : 'Error de red. Inténtalo de nuevo.'}</div>`;
+  botonGuardarCodigo.disabled = false;
+  botonGuardarCodigo.textContent = textos[idiomaActual].botonCrearRegistro;
+  return;
+}
 
 let resultadoRegistro = null;
 
@@ -542,7 +636,7 @@ if (resultadoRegistro?.ok === false) {
     botonGuardarCodigo.textContent = textos[idiomaActual].botonCrearRegistro;
   }
   return;
-} else {
+} else if (resultadoRegistro?.ok === true) {
 document.getElementById('codigo').value = '';
 document.getElementById('nombre').value = '';
 document.getElementById('telefono').value = '';
@@ -565,6 +659,10 @@ if (botonGuardarCodigo) {
 }
 
 mensajeRegistro.innerHTML = `<div class="mensaje-ok">${resultadoRegistro?.message || textos[idiomaActual].mensajeRegistroOk}</div>`;
+} else {
+  mensajeRegistro.innerHTML = `<div class="mensaje-error">${idiomaActual === 'en' ? 'Unexpected server response. Please try again.' : 'Respuesta inesperada del servidor. Inténtalo de nuevo.'}</div>`;
+  botonGuardarCodigo.disabled = false;
+  botonGuardarCodigo.textContent = textos[idiomaActual].botonCrearRegistro;
 }
 }
 async function comprobarCodigoEncontrado() {
@@ -591,6 +689,7 @@ if (botonEnviarAviso) {
 }
 
 if (!codigo || !mensaje) {
+  avisoEncontradoSinContactoConfirmado = false;
   if (!codigo) marcarCampoError('codigo-encontrado');
   if (!mensaje) marcarCampoError('mensaje-encontrado');
 
@@ -604,6 +703,7 @@ if (!codigo || !mensaje) {
 
 const privacyAcceptedEncontrado = document.getElementById('privacy-accepted-encontrado')?.checked;
 if (!privacyAcceptedEncontrado) {
+  avisoEncontradoSinContactoConfirmado = false;
   marcarGrupoError('grupo-privacy-accepted-encontrado');
   mensajeEncontradoFormulario.innerHTML = `<div class="mensaje-error">${textos[idiomaActual].mensajePrivacidadObligatoriaEncontrado}</div>`;
   if (botonEnviarAviso) {
@@ -613,7 +713,25 @@ if (!privacyAcceptedEncontrado) {
   return;
 }
 
-const respuesta = await fetch('/api/report-found-item', {
+const avisoSinContacto = !telefono && !contacto;
+
+if (avisoSinContacto && !avisoEncontradoSinContactoConfirmado) {
+  if (botonEnviarAviso) {
+    botonEnviarAviso.disabled = false;
+    botonEnviarAviso.textContent = textos[idiomaActual].botonEnviarAviso;
+  }
+  mostrarPopupAvisoSinContacto();
+  return;
+}
+
+let respuesta;
+try {
+const payloadAviso = JSON.stringify({ codigo, nombre, telefono, contacto, mensaje });
+if (avisoRequestPayload !== payloadAviso) {
+  avisoRequestId = window.crypto.randomUUID();
+  avisoRequestPayload = payloadAviso;
+}
+respuesta = await fetch('/api/report-found-item', {
   method: 'POST',
   headers: {
     'Content-Type': 'application/json'
@@ -624,9 +742,18 @@ const respuesta = await fetch('/api/report-found-item', {
     finder_phone: telefono || '',
     finder_contact: contacto || '',
     message: mensaje,
-    language: idiomaActual
+    language: idiomaActual,
+    request_id: avisoRequestId,
+    privacy_accepted: true
   })
 });
+} catch (e) {
+  avisoEncontradoSinContactoConfirmado = false;
+  mensajeEncontradoFormulario.innerHTML = `<div class="mensaje-error">${idiomaActual === 'en' ? 'Network error. Please try again.' : 'Error de red. Inténtalo de nuevo.'}</div>`;
+  botonEnviarAviso.disabled = false;
+  botonEnviarAviso.textContent = textos[idiomaActual].botonEnviarAviso;
+  return;
+}
 
 let resultado = null;
 
@@ -636,7 +763,10 @@ try {
   resultado = null;
 }
 
+avisoEncontradoSinContactoConfirmado = false;
+
 if (!respuesta.ok) {
+  avisoEncontradoSinContactoConfirmado = false;
   marcarCampoError('codigo-encontrado');
   const textoError = resultado?.error || (idiomaActual === 'en' ? 'Unexpected error sending the notice.' : 'Error inesperado al enviar el aviso.');
   mensajeEncontradoFormulario.innerHTML = `<div class="mensaje-error">${textoError}</div>`;
@@ -648,12 +778,15 @@ if (!respuesta.ok) {
 }
 
 if (resultado?.message) {
+avisoRequestId = null;
+avisoRequestPayload = null;
 document.getElementById('codigo-encontrado').value = '';
 document.getElementById('nombre-encontrado').value = '';
 document.getElementById('telefono-encontrado').value = '';
 document.getElementById('contacto-encontrado').value = '';
 document.getElementById('mensaje-encontrado').value = '';
 document.getElementById('privacy-accepted-encontrado').checked = false;
+avisoEncontradoSinContactoConfirmado = false;
 
 limpiarCampoError('codigo-encontrado');
 limpiarCampoError('nombre-encontrado');
@@ -662,7 +795,7 @@ limpiarCampoError('contacto-encontrado');
 limpiarCampoError('mensaje-encontrado');
 limpiarGrupoError('grupo-privacy-accepted-encontrado');
 
-if (resultado.ok === true && resultado.emailSent === true) {
+if (resultado.ok === true && (resultado.emailSent === true || resultado.emailQueued === true)) {
     if (botonEnviarAviso) {
       botonEnviarAviso.disabled = false;
       botonEnviarAviso.textContent = textos[idiomaActual].botonEnviarAviso;
@@ -670,6 +803,7 @@ if (resultado.ok === true && resultado.emailSent === true) {
     mensajeEncontradoFormulario.innerHTML = `<div class="mensaje-ok">${resultado.message}</div>`;
     return;
   } else if (resultado.ok === false) {
+    avisoEncontradoSinContactoConfirmado = false;
     mensajeEncontradoFormulario.innerHTML = `<div class="mensaje-error">${resultado.message}</div>`;
     if (botonEnviarAviso) {
       botonEnviarAviso.disabled = false;
@@ -684,6 +818,7 @@ if (botonEnviarAviso) {
   botonEnviarAviso.textContent = textos[idiomaActual].botonEnviarAviso;
 }
 
+avisoEncontradoSinContactoConfirmado = false;
 mensajeEncontradoFormulario.innerHTML = `<div class="mensaje-error">${idiomaActual === 'en' ? 'Unexpected error sending the notice.' : 'Error inesperado al enviar el aviso.'}</div>`;
     }
   </script>

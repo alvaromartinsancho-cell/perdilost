@@ -1,4 +1,9 @@
 import { isOperationEnabled, sendUnavailable } from './_maintenance.js';
+import { buildRegistrationEmail } from './_registration-email.js';
+import { isValidEmail } from './_email.js';
+import { serviceOrigin } from './_config.js';
+import { reservePublicQuota, quotaError } from './_public-quota.js';
+import { bodyWithinLimit } from './_request-size.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -23,6 +28,10 @@ export default async function handler(req, res) {
       return sendUnavailable(res, idioma);
     }
 
+    if (!bodyWithinLimit(req)) {
+      return res.status(413).json({ error: idioma === 'en' ? 'Request too large.' : 'Solicitud demasiado grande.' });
+    }
+
     const textos = {
       es: {
         missingFields: 'Debes completar todos los campos para registrar tu código.',
@@ -32,9 +41,11 @@ export default async function handler(req, res) {
         alreadyRegistered: 'Este código ya está registrado',
         privacyRequired: 'Debes aceptar la información de protección de datos para registrar tu código.',
         emailsDoNotMatch: 'Los emails no coinciden. Revisa ambos campos.',
+        invalidEmail: 'Introduce un email válido.',
         serverConfig: 'Error de configuración del servidor',
         saveError: 'Error al guardar el registro.',
         emailSendError: 'Código activado correctamente, pero no hemos podido enviarte el email de confirmación.',
+        emailQueued: 'Código activado correctamente. El email de confirmación está pendiente de envío.',
         success: 'Código activado correctamente. Te hemos enviado un email de confirmación con los datos del registro.'
       },
       en: {
@@ -45,9 +56,11 @@ export default async function handler(req, res) {
         alreadyRegistered: 'This code is already registered',
         privacyRequired: 'You must accept the data protection information to register your code.',
         emailsDoNotMatch: 'The email addresses do not match. Please check both fields.',
+        invalidEmail: 'Enter a valid email address.',
         serverConfig: 'Server configuration error',
         saveError: 'Error saving the registration.',
         emailSendError: 'Code activated correctly, but we could not send you the confirmation email.',
+        emailQueued: 'Code activated correctly. The confirmation email is queued for delivery.',
         success: 'Code activated correctly. We have sent you a confirmation email with the registration details.'
       }
     };
@@ -122,7 +135,14 @@ export default async function handler(req, res) {
       });
     }
 
-    const supabaseUrl = process.env.SUPABASE_URL;
+    if (!isValidEmail(contactInfoNormalizado)) {
+      return res.status(400).json({ error: textos[idioma].invalidEmail });
+    }
+
+    const quota = await reservePublicQuota(req, 'register', codeNormalizado);
+    if (!quota.allowed) return quotaError(res, idioma, quota);
+
+    const supabaseUrl = serviceOrigin('SUPABASE_URL');
     const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
     if (!supabaseUrl || !serviceRoleKey) {
@@ -136,6 +156,49 @@ export default async function handler(req, res) {
       Authorization: `Bearer ${serviceRoleKey}`,
       'Content-Type': 'application/json'
     };
+
+    const registrationMode = process.env.PERDILOST_REGISTER_MODE || 'legacy';
+    if (!['legacy', 'rpc', 'rpc_outbox'].includes(registrationMode)) {
+      return res.status(500).json({ error: textos[idioma].serverConfig });
+    }
+
+    if (registrationMode === 'rpc' || registrationMode === 'rpc_outbox') {
+      // One database transaction. Never retry through the legacy path after an
+      // ambiguous timeout: the first attempt may already have committed.
+      const rpcName = registrationMode === 'rpc_outbox'
+        ? 'register_perdilost_code_outbox' : 'register_perdilost_code';
+      const rpcResponse = await fetch(`${supabaseUrl}/rest/v1/rpc/${rpcName}`, {
+        method: 'POST',
+        headers: supabaseHeaders,
+        body: JSON.stringify({
+          p_code: codeNormalizado,
+          p_owner_name: ownerNameNormalizado,
+          p_owner_phone: ownerPhoneNormalizado,
+          p_contact_info: contactInfoNormalizado,
+          p_description: descriptionNormalizada,
+          p_language: idioma
+        })
+      });
+      if (!rpcResponse.ok) {
+        return res.status(500).json({ error: textos[idioma].saveError });
+      }
+      const outcome = await rpcResponse.json();
+      if (outcome === 'already_registered') {
+        return res.status(400).json({ error: textos[idioma].alreadyRegistered });
+      }
+      if (outcome === 'invalid_code' || outcome === 'not_active') {
+        return res.status(400).json({ error: textos[idioma].invalidCode });
+      }
+      if (outcome !== 'registered') {
+        return res.status(500).json({ error: textos[idioma].saveError });
+      }
+      if (registrationMode === 'rpc_outbox') {
+        return res.status(200).json({
+          ok: true, emailSent: false, emailQueued: true,
+          message: textos[idioma].emailQueued
+        });
+      }
+    } else {
 
     const respuestaCode = await fetch(
       `${supabaseUrl}/rest/v1/codes?code=eq.${encodeURIComponent(codeNormalizado)}&select=code,status`,
@@ -302,6 +365,7 @@ export default async function handler(req, res) {
         error: textos[idioma].saveError
       });
     }
+    }
 
     const resendApiKey = process.env.RESEND_API_KEY;
 
@@ -313,167 +377,10 @@ export default async function handler(req, res) {
       });
     }
 
-    const subject = idioma === 'en'
-      ? 'You have successfully registered your Perdilost code'
-      : 'Has registrado correctamente tu código Perdilost';
-
-    const text = idioma === 'en'
-      ? `Hello ${ownerNameNormalizado},
-
-Welcome to Perdilost and thank you for trusting our service.
-
-Your Perdilost code registration has been completed successfully.
-
-Registered code:
-${codeNormalizado}
-
-Contact details:
-Name: ${ownerNameNormalizado}
-Phone: ${ownerPhoneNormalizado || 'Not provided'}
-Email: ${contactInfoNormalizado}
-
-Message or description provided:
-${descriptionNormalizada || 'Not provided'}
-
-How your code works:
-If someone finds your item and uses this code on our website to notify us, they will not have access to your personal data. We will send you their message to this same email address so you can contact them and recover your item.
-
-If you want to stop using Perdilost, request the deletion of your data, modify the information linked to your code or stop receiving non-essential communications, please write to infoperdilost@gmail.com including your Perdilost code and the email used to register it.
-
-Thank you for using Perdilost.`
-      : `Hola ${ownerNameNormalizado},
-
-Bienvenido a Perdilost y gracias por confiar en nuestro servicio.
-
-El registro de tu código en Perdilost se ha completado correctamente.
-
-Código registrado:
-${codeNormalizado}
-
-Datos de contacto:
-Nombre: ${ownerNameNormalizado}
-Teléfono: ${ownerPhoneNormalizado || 'No informado'}
-Email: ${contactInfoNormalizado}
-
-Mensaje o descripción indicada:
-${descriptionNormalizada || 'No informada'}
-
-Funcionamiento de tu código:
-Si en algún momento alguien encuentra tu objeto y utiliza este código en nuestra web para comunicarlo, esa persona no tendrá acceso a tus datos personales. Nosotros te enviaremos a este mismo correo el mensaje que nos haya dejado para que puedas ponerte en contacto y recuperarlo.
-
-Si quieres dejar de usar Perdilost, solicitar la supresión de tus datos, modificar la información asociada a tu código o dejar de recibir comunicaciones no imprescindibles, escríbenos a infoperdilost@gmail.com indicando tu código Perdilost y el email con el que lo registraste.
-
-Gracias por utilizar Perdilost.`;
-
-    const html = idioma === 'en'
-      ? `
-        <div style="background:#f4f7fb;padding:30px 15px;font-family:Arial,sans-serif;color:#1f2937;font-size:14px;line-height:1.7;">
-          <div style="max-width:640px;margin:0 auto;background:#ffffff;border-radius:16px;padding:32px;border:1px solid #e5e7eb;box-shadow:0 8px 24px rgba(0,0,0,0.06);font-size:14px;line-height:1.7;">
-            <div style="margin-bottom:24px;">
-              <h1 style="margin:0;font-size:26px;line-height:1.25;color:#1e3a8a;">Perdilost</h1>
-              <p style="margin:8px 0 0 0;color:#475569;font-size:14px;line-height:1.7;">${subject}</p>
-            </div>
-
-            <p style="margin:0 0 16px 0;font-size:14px;line-height:1.7;">Hello ${ownerNameNormalizado},</p>
-
-            <p style="margin:0 0 20px 0;font-size:14px;line-height:1.7;">
-              Welcome to Perdilost and thank you for trusting our service.
-            </p>
-
-            <p style="margin:0 0 20px 0;font-size:14px;line-height:1.7;">
-              Your Perdilost code registration has been completed successfully.
-            </p>
-
-            <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:14px;padding:18px 20px;margin:24px 0;">
-              <div style="font-weight:bold;color:#1e40af;margin-bottom:10px;font-size:14px;line-height:1.7;">Registered code</div>
-              <div style="color:#1f2937;font-size:14px;line-height:1.7;">${codeNormalizado}</div>
-            </div>
-
-            <div style="margin:24px 0;">
-              <div style="font-weight:bold;color:#1f2937;margin-bottom:10px;font-size:14px;line-height:1.7;">Contact details</div>
-              <div style="color:#475569;font-size:14px;line-height:1.7;">
-                Name: ${ownerNameNormalizado}<br>
-                Phone: ${ownerPhoneNormalizado || 'Not provided'}<br>
-                Email: ${contactInfoNormalizado}
-              </div>
-            </div>
-
-            <div style="background:#f8fafc;border:1px solid #e5e7eb;border-radius:14px;padding:18px 20px;margin:24px 0;">
-              <div style="font-weight:bold;color:#1f2937;margin-bottom:10px;font-size:14px;line-height:1.7;">Message or description provided</div>
-              <div style="color:#475569;font-size:14px;line-height:1.7;white-space:pre-line;">${descriptionNormalizada || 'Not provided'}</div>
-            </div>
-
-            <p style="margin:24px 0 0 0;font-size:14px;line-height:1.7;color:#475569;">
-              If someone finds your item and uses this code on our website to notify us, they will not have access to your personal data. We will send you their message to this same email address so you can contact them and recover your item.
-            </p>
-
-            <div style="margin-top:28px;padding-top:20px;border-top:1px solid #e5e7eb;color:#475569;font-size:14px;line-height:1.7;">
-              If you have any questions or would like more information about Perdilost, you can write to
-              <a href="mailto:infoperdilost@gmail.com" style="color:#1e40af;text-decoration:none;font-size:14px;line-height:1.7;">infoperdilost@gmail.com</a>.
-            </div>
-
-            <div style="margin-top:14px;font-size:11px;line-height:1.5;color:#94a3b8;">
-              If you want to stop using Perdilost, request the deletion of your data, modify the information linked to your code or stop receiving non-essential communications, please write to
-              <a href="mailto:infoperdilost@gmail.com" style="color:#64748b;text-decoration:none;font-size:11px;line-height:1.5;">infoperdilost@gmail.com</a>
-              including your Perdilost code and the email used to register it.
-            </div>
-          </div>
-        </div>
-      `
-      : `
-        <div style="background:#f4f7fb;padding:30px 15px;font-family:Arial,sans-serif;color:#1f2937;font-size:14px;line-height:1.7;">
-          <div style="max-width:640px;margin:0 auto;background:#ffffff;border-radius:16px;padding:32px;border:1px solid #e5e7eb;box-shadow:0 8px 24px rgba(0,0,0,0.06);font-size:14px;line-height:1.7;">
-            <div style="margin-bottom:24px;">
-              <h1 style="margin:0;font-size:26px;line-height:1.25;color:#1e3a8a;">Perdilost</h1>
-              <p style="margin:8px 0 0 0;color:#475569;font-size:14px;line-height:1.7;">${subject}</p>
-            </div>
-
-            <p style="margin:0 0 16px 0;font-size:14px;line-height:1.7;">Hola ${ownerNameNormalizado},</p>
-
-            <p style="margin:0 0 20px 0;font-size:14px;line-height:1.7;">
-              Bienvenido a Perdilost y gracias por confiar en nuestro servicio.
-            </p>
-
-            <p style="margin:0 0 20px 0;font-size:14px;line-height:1.7;">
-              El registro de tu código en Perdilost se ha completado correctamente.
-            </p>
-
-            <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:14px;padding:18px 20px;margin:24px 0;">
-              <div style="font-weight:bold;color:#1e40af;margin-bottom:10px;font-size:14px;line-height:1.7;">Código registrado</div>
-              <div style="color:#1f2937;font-size:14px;line-height:1.7;">${codeNormalizado}</div>
-            </div>
-
-            <div style="margin:24px 0;">
-              <div style="font-weight:bold;color:#1f2937;margin-bottom:10px;font-size:14px;line-height:1.7;">Datos de contacto</div>
-              <div style="color:#475569;font-size:14px;line-height:1.7;">
-                Nombre: ${ownerNameNormalizado}<br>
-                Teléfono: ${ownerPhoneNormalizado || 'No informado'}<br>
-                Email: ${contactInfoNormalizado}
-              </div>
-            </div>
-
-            <div style="background:#f8fafc;border:1px solid #e5e7eb;border-radius:14px;padding:18px 20px;margin:24px 0;">
-              <div style="font-weight:bold;color:#1f2937;margin-bottom:10px;font-size:14px;line-height:1.7;">Mensaje o descripción indicada</div>
-              <div style="color:#475569;font-size:14px;line-height:1.7;white-space:pre-line;">${descriptionNormalizada || 'No informada'}</div>
-            </div>
-
-            <p style="margin:24px 0 0 0;font-size:14px;line-height:1.7;color:#475569;">
-              Si en algún momento alguien encuentra tu objeto y utiliza este código en nuestra web para comunicarlo, esa persona no tendrá acceso a tus datos personales. Nosotros te enviaremos a este mismo correo el mensaje que nos haya dejado para que puedas ponerte en contacto y recuperarlo.
-            </p>
-
-            <div style="margin-top:28px;padding-top:20px;border-top:1px solid #e5e7eb;color:#475569;font-size:14px;line-height:1.7;">
-              Para cualquier duda o si quieres más información sobre Perdilost, puedes escribir a
-              <a href="mailto:infoperdilost@gmail.com" style="color:#1e40af;text-decoration:none;font-size:14px;line-height:1.7;">infoperdilost@gmail.com</a>.
-            </div>
-
-            <div style="margin-top:14px;font-size:11px;line-height:1.5;color:#94a3b8;">
-              Si quieres dejar de usar Perdilost, solicitar la supresión de tus datos, modificar la información asociada a tu código o dejar de recibir comunicaciones no imprescindibles, escríbenos a
-              <a href="mailto:infoperdilost@gmail.com" style="color:#64748b;text-decoration:none;font-size:11px;line-height:1.5;">infoperdilost@gmail.com</a>
-              indicando tu código Perdilost y el email con el que lo registraste.
-            </div>
-          </div>
-        </div>
-      `;
+    const { subject, text, html } = buildRegistrationEmail({
+      idioma, codeNormalizado, ownerNameNormalizado, ownerPhoneNormalizado,
+      contactInfoNormalizado, descriptionNormalizada
+    });
 
     const respuestaEmail = await fetch('https://api.resend.com/emails', {
       method: 'POST',

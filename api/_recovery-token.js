@@ -14,19 +14,32 @@ function getSecret() {
   return secret;
 }
 
-export function createRecoveryToken(code) {
+export function createRecoveryToken(code, cycle = null, expiresAt = Date.now() + TOKEN_LIFETIME_MS) {
   const secret = getSecret();
 
   if (typeof code !== 'string' || !CODE_PATTERN.test(code.trim())) {
     throw new Error('Invalid code');
   }
 
+  if (!Number.isSafeInteger(expiresAt) || expiresAt <= Date.now() ||
+      expiresAt > Date.now() + TOKEN_LIFETIME_MS) {
+    throw new Error('Invalid expiry');
+  }
   const payload = {
-    version: 2,
+    version: cycle ? 3 : 2,
     purpose: RECOVERY_TOKEN_PURPOSE,
     code: code.trim(),
-    exp: Date.now() + TOKEN_LIFETIME_MS
+    exp: expiresAt
   };
+  if (cycle) {
+    if (typeof cycle.id !== 'string' ||
+        !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(cycle.id) ||
+        !Number.isSafeInteger(cycle.version) || cycle.version < 0) {
+      throw new Error('Invalid loss cycle');
+    }
+    payload.cycle_id = cycle.id;
+    payload.cycle_version = cycle.version;
+  }
 
   const payloadBase64 = Buffer.from(JSON.stringify(payload)).toString('base64url');
 
@@ -83,11 +96,16 @@ export function verifyRecoveryToken(token) {
 
   const currentPurpose = payload.version === 2 &&
     payload.purpose === RECOVERY_TOKEN_PURPOSE;
+  const cyclePurpose = payload.version === 3 &&
+    payload.purpose === RECOVERY_TOKEN_PURPOSE &&
+    typeof payload.cycle_id === 'string' &&
+    /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(payload.cycle_id) &&
+    Number.isSafeInteger(payload.cycle_version) && payload.cycle_version >= 0;
   const legacyPurpose = payload.version === undefined &&
     payload.purpose === undefined &&
     Object.keys(payload).sort().join(',') === 'code,exp';
 
-  if (!currentPurpose && !legacyPurpose) {
+  if (!currentPurpose && !cyclePurpose && !legacyPurpose) {
     return { ok: false, error: 'invalid_token' };
   }
 
@@ -98,6 +116,8 @@ export function verifyRecoveryToken(token) {
   return {
     ok: true,
     code: payload.code,
-    legacy: legacyPurpose
+    legacy: legacyPurpose,
+    cycleId: cyclePurpose ? payload.cycle_id : null,
+    cycleVersion: cyclePurpose ? payload.cycle_version : null
   };
 }

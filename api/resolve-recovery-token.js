@@ -1,6 +1,7 @@
 import { authorizeRecovery } from './_recovery-auth.js';
 import { isOperationEnabled, sendUnavailable } from './_maintenance.js';
 import { bodyWithinLimit } from './_request-size.js';
+import { reservePublicQuota, quotaError } from './_public-quota.js';
 
 export default async function handler(req, res) {
   res.setHeader?.('Cache-Control', 'no-store');
@@ -49,6 +50,8 @@ export default async function handler(req, res) {
       });
     }
 
+    const quota = await reservePublicQuota(req, 'recovery', null);
+    if (!quota.allowed) return quotaError(res, idioma, quota);
     const resultado = await authorizeRecovery(token);
 
     if (!resultado.ok) {
