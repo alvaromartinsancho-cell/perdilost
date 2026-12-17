@@ -2,7 +2,7 @@ import { createRecoveryToken } from './_recovery-token.js';
 import { timingSafeEqual } from 'node:crypto';
 import { isOperationEnabled, sendUnavailable } from './_maintenance.js';
 import { serviceOrigin } from './_config.js';
-import { runOutbox } from './_outbox-runner.js';
+import { drainOutbox } from './_outbox-runner.js';
 
 export default async function handler(req, res) {
   res.setHeader?.('Cache-Control', 'no-store');
@@ -113,7 +113,7 @@ export default async function handler(req, res) {
       if (process.env.PERDILOST_EMAIL_DELIVERY_ENABLED !== '1') {
         return res.status(200).json({ ok: true, queued, delivery: 'disabled' });
       }
-      const outcome = await runOutbox();
+      const outcome = await drainOutbox();
       return res.status(200).json({ ok: true, queued, outbox: outcome });
     }
 

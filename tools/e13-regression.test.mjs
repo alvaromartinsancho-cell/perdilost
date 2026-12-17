@@ -4,7 +4,7 @@ import { createRecoveryToken, verifyRecoveryToken } from '../api/_recovery-token
 import { authorizeRecovery } from '../api/_recovery-auth.js';
 import reviewHandler from '../api/review-found-report.js';
 import { reservePublicQuota } from '../api/_public-quota.js';
-import { runOutbox } from '../api/_outbox-runner.js';
+import { runOutbox, drainOutbox } from '../api/_outbox-runner.js';
 
 const code = '10000000009131';
 const c1 = '11111111-1111-4111-8111-111111111111';
@@ -198,4 +198,35 @@ test('reminder outbox uses the current cycle and a stable key with a fake sender
   assert.equal(result.reminder, 'sent');
   assert.equal(sent.idempotencyKey, eventKey);
   assert.match(sent.text, /recuperado\.html\?token=/);
+});
+
+test('one cron invocation drains more than one queued registration with fake transport', async () => {
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'fake-service-role';
+  const secondCode = '10000000009132';
+  const pending = [code, secondCode];
+  const sent = [];
+  const request = async (path, opts) => {
+    if (path === '/rpc/claim_perdilost_email') {
+      if (opts.body.p_kind !== 'registration' || pending.length === 0) return response([]);
+      const current = pending.shift();
+      return response([{ id: c1, kind: 'registration', code: current,
+        event_key: `registration:${current}`, lease_token: c2 }]);
+    }
+    if (path.startsWith('/items?')) {
+      const current = path.includes(secondCode) ? secondCode : code;
+      return response([{ code: current, owner_name: 'Fictitious',
+        contact_info: 'owner@example.invalid', description: 'Synthetic object',
+        preferred_language: 'en' }]);
+    }
+    if (path === '/rpc/complete_perdilost_email') return response(true);
+    throw new Error(`Unexpected fake path: ${path}`);
+  };
+  const result = await drainOutbox({ request, send: async value => {
+    sent.push(value.idempotencyKey); return { id: 'fake-provider-id' };
+  }, baseUrl: 'https://preview.example.invalid',
+  reviewSecret: 'fake-review-secret-longer-than-thirty-two' });
+  assert.deepEqual(sent, [`registration:${code}`, `registration:${secondCode}`]);
+  assert.equal(result.handled.registration, 2);
+  assert.equal(result.rounds, 3);
 });

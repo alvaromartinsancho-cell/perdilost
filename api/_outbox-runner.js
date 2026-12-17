@@ -69,6 +69,28 @@ export async function runOutbox({ request, send, baseUrl, reviewSecret } = {}) {
   return { registration: registration.status, found: found.status, reminder: reminder.status };
 }
 
+// Drain a bounded number of events per cron invocation. Unfinished events
+// remain in the outbox for the next run; leases and event keys prevent overlap.
+export async function drainOutbox(options = {}) {
+  const maxRounds = 10;
+  const deadline = Date.now() + 15000;
+  const handled = { registration: 0, found: 0, reminder: 0 };
+  let rounds = 0;
+  while (rounds < maxRounds && Date.now() < deadline) {
+    const outcome = await runOutbox(options);
+    rounds += 1;
+    let active = false;
+    for (const kind of Object.keys(handled)) {
+      if (outcome[kind] !== 'idle') {
+        handled[kind] += 1;
+        active = true;
+      }
+    }
+    if (!active) break;
+  }
+  return { rounds, handled };
+}
+
 function makeSender() {
   if (process.env.PERDILOST_EMAIL_DELIVERY_ENABLED !== '1') {
     throw new Error('Email delivery is disabled');
