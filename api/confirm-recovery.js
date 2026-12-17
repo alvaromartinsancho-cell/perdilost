@@ -2,6 +2,7 @@ import { authorizeRecovery } from './_recovery-auth.js';
 import { isOperationEnabled, sendUnavailable } from './_maintenance.js';
 import { serviceOrigin } from './_config.js';
 import { bodyWithinLimit } from './_request-size.js';
+import { reservePublicQuota, quotaError } from './_public-quota.js';
 
 export default async function handler(req, res) {
   res.setHeader?.('Cache-Control', 'no-store');
@@ -81,6 +82,8 @@ export default async function handler(req, res) {
       });
     }
 
+    const quota = await reservePublicQuota(req, 'recovery', codeNormalizado);
+    if (!quota.allowed) return quotaError(res, idioma, quota);
     const authorization = await authorizeRecovery(token, codeNormalizado);
 
     if (!authorization.ok) {
@@ -97,6 +100,30 @@ export default async function handler(req, res) {
 
     const supabaseUrl = serviceOrigin('SUPABASE_URL');
     const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+    if (process.env.PERDILOST_CYCLES_ENABLED === '1') {
+      const response = await fetch(`${supabaseUrl}/rest/v1/rpc/confirm_perdilost_loss_cycle`, {
+        method: 'POST',
+        headers: {
+          apikey: serviceRoleKey,
+          Authorization: `Bearer ${serviceRoleKey}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          p_code: codeNormalizado,
+          p_cycle_id: authorization.cycleId,
+          p_expected_version: authorization.cycleVersion,
+          p_recovered: recovered,
+          p_comments: commentsNormalizados
+        })
+      });
+      if (!response.ok) return res.status(500).json({ error: textos[idioma].saveError });
+      const result = await response.json();
+      if (result !== 'confirmed') {
+        return res.status(409).json({ error: textos[idioma].invalidToken });
+      }
+      return res.status(200).json({ ok: true, message: textos[idioma].success });
+    }
 
     const respuestaItem = await fetch(
       `${supabaseUrl}/rest/v1/items?code=eq.${encodeURIComponent(codeNormalizado)}&select=code`,

@@ -90,7 +90,7 @@
     </div>
 
     <div id="bloque-formulario-recuperacion" style="display:none;">
-      <div id="grupo-recuperado" style="margin-top: 24px;">
+      <div id="grupo-recuperado" role="radiogroup" aria-labelledby="pregunta-recuperacion" style="margin-top: 24px;">
         <p id="pregunta-recuperacion" style="font-weight: bold; color: #1f2937; margin-bottom: 12px;">¿Has recuperado ya el objeto (o has quedado con la persona para recuperarlo próximamente)?</p>
 
         <label id="label-recuperado-si" style="display:block; margin-bottom:10px; color:#334155;">
@@ -106,7 +106,7 @@
 
       <div style="margin-top: 24px;">
         <p id="titulo-comentarios" style="font-weight: bold; color: #1f2937; margin-bottom: 12px;">Comentarios (opcional)</p>
-        <textarea id="recovery-comments" placeholder="Puedes añadir aquí cualquier comentario sobre la recuperación del objeto" style="width:100%; max-width:100%; min-height:120px; padding:12px; border:1px solid #cbd5e1; border-radius:10px; box-sizing:border-box; font-size:14px;"></textarea>
+        <textarea id="recovery-comments" aria-labelledby="titulo-comentarios" placeholder="Puedes añadir aquí cualquier comentario sobre la recuperación del objeto" style="width:100%; max-width:100%; min-height:120px; padding:12px; border:1px solid #cbd5e1; border-radius:10px; box-sizing:border-box; font-size:14px;"></textarea>
       </div>
 
       <div style="margin-top: 24px;">
@@ -116,7 +116,7 @@
       </div>
     </div>
 
-    <div id="mensaje-recuperacion" style="margin-top:20px;"></div>
+    <div id="mensaje-recuperacion" role="status" aria-live="polite" style="margin-top:20px;"></div>
   </div>
 
 <script>
@@ -213,6 +213,7 @@
   }
 
   function aplicarTextosRecuperacion() {
+    document.documentElement.lang = idiomaActual;
     document.getElementById('titulo-recuperacion').textContent = textos[idiomaActual].titulo;
     document.getElementById('texto-info-recuperacion').textContent = textos[idiomaActual].info;
     document.getElementById('pregunta-recuperacion').textContent = textos[idiomaActual].pregunta;
