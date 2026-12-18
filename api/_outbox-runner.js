@@ -52,7 +52,7 @@ export async function runOutbox({ request, send, baseUrl, reviewSecret } = {}) {
     });
     if (!response.ok || await response.json() !== true) return null;
     const url = new URL('/revision-aviso.html', app);
-    url.searchParams.set('token', token);
+    url.hash = new URLSearchParams({ token }).toString();
     return url.toString();
   };
   const makeRecoveryLink = ({ cycle, outbox }) => {
@@ -60,7 +60,7 @@ export async function runOutbox({ request, send, baseUrl, reviewSecret } = {}) {
     if (!expires) return null;
     const token = createRecoveryToken(cycle.code, cycle, expires);
     const url = new URL('/recuperado.html', app);
-    url.searchParams.set('token', token);
+    url.hash = new URLSearchParams({ token }).toString();
     return url.toString();
   };
   const registration = await processRegistrationEmail({ request: db, send: transport });

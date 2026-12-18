@@ -323,6 +323,10 @@ try {
   const recoveryUrl = `${base}/recuperado.html?token=${encodeURIComponent(token)}`;
   await visit(cdp, recoveryUrl);
   await until(() => cdp.evaluate('document.querySelector("#bloque-formulario-recuperacion")?.style.display !== "none"'), 'authorized recovery');
+  assert.equal(await cdp.evaluate('location.search'), '', 'signed token must leave the visible URL'); checks++;
+  await visit(cdp, `${base}/recuperado.html#token=${encodeURIComponent(token)}`);
+  await until(() => cdp.evaluate('document.querySelector("#bloque-formulario-recuperacion")?.style.display !== "none"'), 'fragment recovery');
+  assert.equal(await cdp.evaluate('location.search + location.hash'), '', 'new links must scrub fragment tokens'); checks++;
   assert.equal(await textIncludes(cdp, '#descripcion-recuperacion', 'Mochila ficticia'), true); checks++;
   assert.equal(await cdp.evaluate('document.querySelector("#mensaje-recuperacion").getAttribute("aria-live")'), 'polite'); checks++;
   assert.equal(await cdp.evaluate('document.querySelector("#grupo-recuperado").getAttribute("role")'), 'radiogroup'); checks++;
@@ -332,12 +336,15 @@ try {
   assert.equal(app.getState().items['10000000000001'].is_recovered, false); checks++;
   await visit(cdp, recoveryUrl);
   await until(() => cdp.evaluate('document.querySelector("#bloque-formulario-recuperacion")?.style.display !== "none"'), 'recovery reload');
+  assert.equal(await cdp.evaluate('location.search'), '', 'legacy-compatible reload must also scrub the URL'); checks++;
   await click(cdp, 'input[name="recuperado"][value="si"]');
   await click(cdp, '#btn-enviar-recuperacion');
   await until(() => app.getState().items['10000000000001'].is_recovered === true, 'positive confirmation'); checks++;
   await visit(cdp, `${base}/recuperado.html?token=invalid`);
   await until(() => cdp.evaluate('document.querySelector("#descripcion-recuperacion")?.textContent.includes("válido")'), 'invalid token');
   assert.equal(await cdp.evaluate('document.querySelector("#bloque-formulario-recuperacion").style.display'), 'none'); checks++;
+  await visit(cdp, `${base}/revision-aviso.html#token=${'A'.repeat(43)}`);
+  assert.equal(await cdp.evaluate('location.search + location.hash'), '', 'review links must scrub fragment tokens'); checks++;
 
   await request(`${base}/__test/reset`, 'POST');
   await visit(cdp, `${base}/`);
@@ -368,6 +375,7 @@ try {
   await visit(cdp, `${base}/recuperado.html?token=${encodeURIComponent(maintenanceToken)}`);
   await until(() => cdp.evaluate('document.querySelector("#bloque-formulario-recuperacion")?.style.display !== "none"'),
     'recovery during maintenance'); checks++;
+  assert.equal(await cdp.evaluate('location.search'), '', 'maintenance recovery must scrub the URL'); checks++;
   assert.deepEqual(cdp.exceptions, [], 'No uncaught browser JavaScript errors'); checks++;
   process.stdout.write(`Browser regression: ${checks} checks passed, 4 viewports (320, 390, 768, 1366 px).\n`);
 } catch (error) {

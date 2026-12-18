@@ -9,14 +9,24 @@ const limits = {
 };
 
 export async function reservePublicQuota(req, route, code, requestId = null, payload = null) {
-  if (process.env.PERDILOST_ABUSE_ENABLED !== '1') return { allowed: true };
+  // Local simulations may run without Vercel configuration. A deployed public
+  // endpoint must never become unmetered because a flag was omitted.
+  if (process.env.PERDILOST_ABUSE_ENABLED !== '1') {
+    return process.env.VERCEL_ENV
+      ? { allowed: false, unavailable: true }
+      : { allowed: true };
+  }
   const secret = process.env.PERDILOST_ABUSE_SECRET;
   const origin = serviceOrigin('SUPABASE_URL');
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!limits[route] || !secret || secret.length < 32 || !origin || !key) {
     return { allowed: false, unavailable: true };
   }
-  const header = req.headers?.['x-vercel-forwarded-for'] || req.headers?.['x-forwarded-for'];
+  // Vercel supplies x-vercel-forwarded-for. Accept the ordinary header only
+  // during local simulations; a remote fallback could let a proxy change IPs.
+  const header = process.env.VERCEL_ENV
+    ? req.headers?.['x-vercel-forwarded-for']
+    : req.headers?.['x-vercel-forwarded-for'] || req.headers?.['x-forwarded-for'];
   const ip = typeof header === 'string' ? header.split(',')[0].trim() : '';
   if (!isIP(ip)) return { allowed: false, unavailable: true };
   const hmac = value => `\\x${createHmac('sha256', secret).update(value).digest('hex')}`;

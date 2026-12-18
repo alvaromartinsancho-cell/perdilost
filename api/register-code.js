@@ -37,8 +37,8 @@ export default async function handler(req, res) {
         missingFields: 'Debes completar todos los campos para registrar tu código.',
         invalidFormat: 'Formato de datos no válido.',
         dataTooLong: 'Los datos enviados son demasiado largos.',
-        invalidCode: 'Este código no es válido',
-        alreadyRegistered: 'Este código ya está registrado',
+        invalidCode: 'No hemos podido registrar este código. Compruébalo o contacta con soporte.',
+        alreadyRegistered: 'No hemos podido registrar este código. Compruébalo o contacta con soporte.',
         privacyRequired: 'Debes aceptar la información de protección de datos para registrar tu código.',
         emailsDoNotMatch: 'Los emails no coinciden. Revisa ambos campos.',
         invalidEmail: 'Introduce un email válido.',
@@ -52,8 +52,8 @@ export default async function handler(req, res) {
         missingFields: 'You must complete all fields to register your code.',
         invalidFormat: 'Invalid data format.',
         dataTooLong: 'The submitted data is too long.',
-        invalidCode: 'This code is not valid',
-        alreadyRegistered: 'This code is already registered',
+        invalidCode: 'We could not register this code. Please check it or contact support.',
+        alreadyRegistered: 'We could not register this code. Please check it or contact support.',
         privacyRequired: 'You must accept the data protection information to register your code.',
         emailsDoNotMatch: 'The email addresses do not match. Please check both fields.',
         invalidEmail: 'Enter a valid email address.',
@@ -160,6 +160,11 @@ export default async function handler(req, res) {
     const registrationMode = process.env.PERDILOST_REGISTER_MODE || 'legacy';
     if (!['legacy', 'rpc', 'rpc_outbox'].includes(registrationMode)) {
       return res.status(500).json({ error: textos[idioma].serverConfig });
+    }
+    // Public deployments may write registrations only with the transactional
+    // outbox. Opening the form alone cannot re-enable legacy direct email.
+    if (process.env.VERCEL_ENV && registrationMode !== 'rpc_outbox') {
+      return sendUnavailable(res, idioma);
     }
 
     if (registrationMode === 'rpc' || registrationMode === 'rpc_outbox') {
@@ -367,6 +372,13 @@ export default async function handler(req, res) {
     }
     }
 
+    // The local legacy path is retained for isolated regression tests only.
+    // Even there, direct delivery requires an explicit mail enable flag.
+    if (process.env.PERDILOST_EMAIL_DELIVERY_ENABLED !== '1') {
+      return res.status(200).json({
+        ok: false, emailSent: false, message: textos[idioma].emailSendError
+      });
+    }
     const resendApiKey = process.env.RESEND_API_KEY;
 
     if (!resendApiKey) {

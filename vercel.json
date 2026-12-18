@@ -17,6 +17,24 @@
   },
   "routes": [
     {
+      "src": "/.*",
+      "headers": {
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "DENY",
+        "Referrer-Policy": "no-referrer",
+        "Content-Security-Policy": "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'"
+      },
+      "continue": true
+    },
+    {
+      "src": "/(recuperado|revision-aviso)\\.html",
+      "headers": {
+        "X-Robots-Tag": "noindex, nofollow, noarchive",
+        "Cache-Control": "private, no-store, max-age=0"
+      },
+      "continue": true
+    },
+    {
       "src": "/acceso-privado/?",
       "dest": "/api/private-access?path="
     },

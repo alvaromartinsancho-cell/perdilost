@@ -158,7 +158,7 @@ test('found outbox creates a review link for a legacy unknown cycle without real
   assert.equal(result.found, 'sent');
   assert.equal(reviewIssued, true);
   assert.equal(sent.idempotencyKey, `found:${reportId}`);
-  assert.match(sent.text, /revision-aviso\.html\?token=/);
+  assert.match(sent.text, /revision-aviso\.html#token=/);
 });
 
 test('reminder outbox uses the current cycle and a stable key with a fake sender', async () => {
@@ -197,7 +197,7 @@ test('reminder outbox uses the current cycle and a stable key with a fake sender
   reviewSecret: 'fake-review-secret-longer-than-thirty-two' });
   assert.equal(result.reminder, 'sent');
   assert.equal(sent.idempotencyKey, eventKey);
-  assert.match(sent.text, /recuperado\.html\?token=/);
+  assert.match(sent.text, /recuperado\.html#token=/);
 });
 
 test('one cron invocation drains more than one queued registration with fake transport', async () => {
