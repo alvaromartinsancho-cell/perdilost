@@ -7,7 +7,7 @@ const root = new URL('../', import.meta.url);
 
 test('maintenance keeps API available and recovery links usable without opening the site', async () => {
   const config = JSON.parse(await readFile(new URL('vercel.json', root), 'utf8'));
-  const route = path => config.routes.find(entry => new RegExp(`^${entry.src}$`).test(path))?.dest;
+  const route = path => config.routes.find(entry => entry.dest && new RegExp(`^${entry.src}$`).test(path))?.dest;
   assert.equal(route('/api/confirm-recovery'), '/api/$1');
   assert.equal(route('/recuperado.html'), '/recuperado.html');
   assert.equal(route('/maintenance.html'), '/maintenance.html');

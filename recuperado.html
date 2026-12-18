@@ -121,11 +121,17 @@
   </div>
 
 <script>
-  const params = new URLSearchParams(window.location.search);
-  const token = params.get('token');
+  const queryParams = new URLSearchParams(window.location.search);
+  const fragmentParams = new URLSearchParams(window.location.hash.slice(1));
+  const token = fragmentParams.get('token') || queryParams.get('token');
+  // Opening a second fragment link while this page is already open changes
+  // only the hash; reload to authorize the new link instead of reusing state.
+  window.addEventListener('hashchange', () => {
+    if (window.location.hash.startsWith('#token=')) window.location.reload();
+  });
   // Keep old email links valid while removing the bearer token from the
   // visible URL and browser history as soon as the page starts running.
-  if (token) history.replaceState(null, '', window.location.pathname + window.location.hash);
+  if (token) history.replaceState(null, '', window.location.pathname);
   let code = null;
   let idiomaActual = 'es';
   let codigoValidoRecuperacion = false;

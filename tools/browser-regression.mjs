@@ -324,6 +324,9 @@ try {
   await visit(cdp, recoveryUrl);
   await until(() => cdp.evaluate('document.querySelector("#bloque-formulario-recuperacion")?.style.display !== "none"'), 'authorized recovery');
   assert.equal(await cdp.evaluate('location.search'), '', 'signed token must leave the visible URL'); checks++;
+  await visit(cdp, `${base}/recuperado.html#token=${encodeURIComponent(token)}`);
+  await until(() => cdp.evaluate('document.querySelector("#bloque-formulario-recuperacion")?.style.display !== "none"'), 'fragment recovery');
+  assert.equal(await cdp.evaluate('location.search + location.hash'), '', 'new links must scrub fragment tokens'); checks++;
   assert.equal(await textIncludes(cdp, '#descripcion-recuperacion', 'Mochila ficticia'), true); checks++;
   assert.equal(await cdp.evaluate('document.querySelector("#mensaje-recuperacion").getAttribute("aria-live")'), 'polite'); checks++;
   assert.equal(await cdp.evaluate('document.querySelector("#grupo-recuperado").getAttribute("role")'), 'radiogroup'); checks++;
@@ -340,6 +343,8 @@ try {
   await visit(cdp, `${base}/recuperado.html?token=invalid`);
   await until(() => cdp.evaluate('document.querySelector("#descripcion-recuperacion")?.textContent.includes("válido")'), 'invalid token');
   assert.equal(await cdp.evaluate('document.querySelector("#bloque-formulario-recuperacion").style.display'), 'none'); checks++;
+  await visit(cdp, `${base}/revision-aviso.html#token=${'A'.repeat(43)}`);
+  assert.equal(await cdp.evaluate('location.search + location.hash'), '', 'review links must scrub fragment tokens'); checks++;
 
   await request(`${base}/__test/reset`, 'POST');
   await visit(cdp, `${base}/`);

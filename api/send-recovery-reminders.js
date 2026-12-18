@@ -302,7 +302,7 @@ export default async function handler(req, res) {
       }
 
       const recoveryToken = createRecoveryToken(itemDetalle.code);
-      const recoveryUrl = `https://perdilost.com/recuperado.html?token=${encodeURIComponent(recoveryToken)}`;
+      const recoveryUrl = `https://perdilost.com/recuperado.html#token=${encodeURIComponent(recoveryToken)}`;
 
       const respuestaEmail = await fetch('https://api.resend.com/emails', {
         method: 'POST',

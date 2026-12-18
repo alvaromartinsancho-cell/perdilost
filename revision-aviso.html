@@ -25,7 +25,8 @@
 </main>
 <script>
   const params = new URLSearchParams(location.search);
-  const token = params.get('token');
+  const fragmentParams = new URLSearchParams(location.hash.slice(1));
+  const token = fragmentParams.get('token') || params.get('token');
   const en = params.get('lang') === 'en' || navigator.language?.startsWith('en');
   history.replaceState(null, '', '/revision-aviso.html');
   if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) location.replace('/maintenance.html');
