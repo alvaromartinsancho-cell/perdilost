@@ -38,7 +38,7 @@ export default async function handler(req, res) {
         invalidFormat: 'Formato de datos no válido',
         invalidEmail: 'Introduce un email válido.',
         dataTooLong: 'Los datos enviados son demasiado largos',
-        invalidCode: 'Este código no está registrado',
+        invalidCode: 'No hemos podido tramitar el aviso. Comprueba el código o contacta con soporte.',
         serverConfig: 'Error de configuración del servidor',
         saveNoticeError: 'No se ha podido guardar el aviso',
         updateLastFoundError: 'No se ha podido actualizar la fecha del último hallazgo',
@@ -52,7 +52,7 @@ export default async function handler(req, res) {
         invalidFormat: 'Invalid data format',
         invalidEmail: 'Enter a valid email address.',
         dataTooLong: 'The submitted data is too long',
-        invalidCode: 'This code is not registered',
+        invalidCode: 'We could not process the notice. Please check the code or contact support.',
         serverConfig: 'Server configuration error',
         saveNoticeError: 'The notice could not be saved',
         updateLastFoundError: 'The last found date could not be updated',
@@ -98,6 +98,9 @@ export default async function handler(req, res) {
     const foundMode = process.env.PERDILOST_FOUND_MODE || 'legacy';
     if (!['legacy', 'rpc_outbox'].includes(foundMode)) {
       return res.status(500).json({ error: textos[idioma].serverConfig });
+    }
+    if (process.env.VERCEL_ENV && foundMode !== 'rpc_outbox') {
+      return sendUnavailable(res, idioma);
     }
     const resendApiKey = process.env.RESEND_API_KEY;
 
@@ -262,6 +265,12 @@ export default async function handler(req, res) {
     }
 
     const idiomaPropietario = propietario.preferred_language === 'en' ? 'en' : 'es';
+
+    if (process.env.PERDILOST_EMAIL_DELIVERY_ENABLED !== '1') {
+      return res.status(200).json({
+        ok: false, emailSent: false, message: textos[idioma].emailSendError
+      });
+    }
 
     const { subject, text, html } = renderFoundEmail({ idiomaPropietario, propietario,
       codeNormalizado, messageNormalizado, finderNameNormalizado,

@@ -74,6 +74,9 @@ export function createLocalApp({ mode = 'maintenance' } = {}) {
   process.env.SUPABASE_URL = testHost;
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'LOCAL_FAKE_SERVICE_ROLE_KEY';
   process.env.RESEND_API_KEY = 'LOCAL_FAKE_RESEND_KEY';
+  // The fake transport below intercepts every mail request; this exercises
+  // the explicit local delivery gate without contacting Resend.
+  process.env.PERDILOST_EMAIL_DELIVERY_ENABLED = '1';
   process.env.RECOVERY_TOKEN_SECRET = 'LOCAL_FAKE_RECOVERY_SECRET';
   process.env.CRON_SECRET = 'LOCAL_FAKE_CRON_SECRET';
   process.env.APP_BASE_URL = 'https://preview.perdilost-test.invalid';

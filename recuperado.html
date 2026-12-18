@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow,noarchive">
   <title>Perdilost - Confirmar recuperación</title>
   <style>
     body {
@@ -122,6 +123,9 @@
 <script>
   const params = new URLSearchParams(window.location.search);
   const token = params.get('token');
+  // Keep old email links valid while removing the bearer token from the
+  // visible URL and browser history as soon as the page starts running.
+  if (token) history.replaceState(null, '', window.location.pathname + window.location.hash);
   let code = null;
   let idiomaActual = 'es';
   let codigoValidoRecuperacion = false;
