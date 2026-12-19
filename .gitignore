@@ -4,6 +4,7 @@
 node_modules/
 test-results/
 local-artifacts/
+.codex-tmp/
 supabase/.temp/
 
 .vercel
