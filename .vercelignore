@@ -1,4 +1,5 @@
 local-artifacts/
+.codex-tmp/
 tools/
 sql/
 test/

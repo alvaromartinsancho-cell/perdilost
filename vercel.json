@@ -11,6 +11,9 @@
     }
   ],
   "functions": {
+    "api/admin.js": {
+      "includeFiles": "admin/**"
+    },
     "api/private-access.js": {
       "includeFiles": "{index.html,styles.css,privacidad.html,recuperado.html,maintenance.html}"
     }
@@ -33,6 +36,14 @@
         "Cache-Control": "private, no-store, max-age=0"
       },
       "continue": true
+    },
+    {
+      "src": "/admin/?",
+      "dest": "/api/admin?path="
+    },
+    {
+      "src": "/admin/(.*)",
+      "dest": "/api/admin?path=$1"
     },
     {
       "src": "/acceso-privado/?",
