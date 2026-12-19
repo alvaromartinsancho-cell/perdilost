@@ -12,13 +12,14 @@ process.env.SUPABASE_AUTH_ANON_KEY='test-publishable-key';
 process.env.PERDILOST_ADMIN_IDENTITY_KEY=key;
 process.env.PERDILOST_ADMIN_RATE_SECRET=randomBytes(32).toString('base64url');
 const jwt = (aal,method='password') => ['eyJhbGciOiJIUzI1NiJ9',Buffer.from(JSON.stringify({sub:USER,session_id:AUTH_SESSION,aal,amr:[{method}],exp:Math.floor(Date.now()/1000)+3600})).toString('base64url'),'test'].join('.');
-const store = {sessions:new Map(), identity:{user_id:USER,role:'superadmin',enabled:true,display_name:'Prueba E20',locale:'es',notify_security:true},factors:[],authActive:true,authCalls:[],activity:[],recoveryStatus:200,enrollCount:0};
+const store = {sessions:new Map(), identity:{user_id:USER,role:'superadmin',enabled:true,activation_pending:false,display_name:'Prueba E20',locale:'es',notify_security:true},factors:[],authActive:true,authCalls:[],activity:[],recoveryStatus:200,enrollCount:0};
 function db(path,{method='GET',body}={}) {
   if(path==='rpc/admin_take_login_attempt') return true;
   if(path==='rpc/admin_auth_session_active') return store.authActive;
   if(path==='rpc/admin_recovery_eligible') return body.p_email==='demo.e20@example.invalid';
   if(path.startsWith('admin_identities?')) {
     if(method==='PATCH'){Object.assign(store.identity,body);return [store.identity];}
+    if(path.includes('activation_pending=eq.true') && !store.identity.activation_pending)return [];
     return store.identity.enabled ? [store.identity] : [];
   }
   if(path==='admin_identity_sessions' && method==='POST'){store.sessions.set(body.token_hash,body);return [body];}
@@ -139,15 +140,17 @@ test('password recovery stays disabled until explicitly enabled and rejects a pa
   delete process.env.PERDILOST_ADMIN_RECOVERY_EMAIL_ENABLED;
   delete process.env.PERDILOST_ADMIN_RECOVERY_REDIRECT;
 });
-test('invitation accepts only an invite session and does not enable public recovery',async()=>{
+test('invitation requires an unused activation and never enables public recovery',async()=>{
   const wrong=await call('api/identity/complete-invitation',{method:'POST',body:{accessToken:jwt('aal1','password'),password:'fictional-invite-password'}});
   assert.equal(wrong.statusCode,401);
   const recovered=await call('api/identity/complete-invitation',{method:'POST',body:{accessToken:jwt('aal1','recovery'),password:'fictional-invite-password'}});
   assert.equal(recovered.statusCode,401);
+  store.identity.activation_pending=true;
   const emailOtp=await call('api/identity/complete-invitation',{method:'POST',body:{accessToken:jwt('aal1','otp'),password:'fictional-invite-password'}});
-  assert.equal(emailOtp.statusCode,401);
+  assert.equal(emailOtp.statusCode,200);
+  assert.equal(store.identity.activation_pending,false);
   const invited=await call('api/identity/complete-invitation',{method:'POST',body:{accessToken:jwt('aal1','invite'),password:'fictional-invite-password'}});
-  assert.equal(invited.statusCode,200);
+  assert.equal(invited.statusCode,401);
   assert.equal(store.authCalls.filter(x=>x==='/recover').length,2);
 });
 test('recovery is scoped to the stable private Preview alias without global flags',async()=>{

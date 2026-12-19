@@ -216,7 +216,7 @@ export async function handleIdentity(req,res,path,db) {
       // Hosted Auth currently marks a verified recovery email session as "otp".
       // Keep ordinary password sessions excluded; the checks below still bind
       // this session to a confirmed, enabled admin identity and a live Auth session.
-      const allowedMethods = invitation ? ['invite'] : ['recovery','otp'];
+      const allowedMethods = invitation ? ['invite','otp'] : ['recovery','otp'];
       if (!Array.isArray(jwt.amr) || !jwt.amr.some(x=>allowedMethods.includes(x?.method)) || !UUID.test(jwt.sub || '') || Number(jwt.exp) <= Math.floor(Date.now()/1000)) {
         respond(res,401,{error:'Enlace no válido o caducado.'}); return true;
       }
@@ -224,10 +224,20 @@ export async function handleIdentity(req,res,path,db) {
       if (!user.ok || user.data?.id!==jwt.sub || !user.data?.email_confirmed_at) { respond(res,401,{error:'Enlace no válido o caducado.'}); return true; }
       const eligible=await db('rpc/admin_recovery_eligible',{method:'POST',body:{p_email:user.data.email}});
       if (eligible!==true) { respond(res,401,{error:'Enlace no válido o caducado.'}); return true; }
+      if (invitation) {
+        // Implicit-flow invitation links can carry an `otp` AMR. Permit that
+        // only for an explicitly pending account, never an activated admin.
+        const pending=await db(`admin_identities?user_id=eq.${jwt.sub}&enabled=eq.true&activation_pending=eq.true&select=user_id&limit=1`);
+        if (pending?.length!==1) { respond(res,401,{error:'Enlace no válido o caducado.'}); return true; }
+      }
       const active=await db('rpc/admin_auth_session_active',{method:'POST',body:{p_user_id:jwt.sub,p_session_id:jwt.session_id}});
       if (active!==true) { respond(res,401,{error:'Enlace no válido o caducado.'}); return true; }
       const changed=await auth('/user',{method:'PUT',access,body:{password}});
       if (!changed.ok) { respond(res,503,{error:'No se pudo completar el cambio.'}); return true; }
+      if (invitation) {
+        const completed=await db(`admin_identities?user_id=eq.${jwt.sub}&activation_pending=eq.true`,{method:'PATCH',body:{activation_pending:false,updated_at:new Date().toISOString()}});
+        if (completed?.length!==1) { respond(res,503,{error:'No se pudo finalizar la activación.'}); return true; }
+      }
       await db(`admin_identity_sessions?user_id=eq.${jwt.sub}&revoked_at=is.null`,{method:'PATCH',body:{revoked_at:new Date().toISOString()}});
       await auth('/logout?scope=global',{method:'POST',access});
       await activity(db,invitation?'complete_invitation':'complete_recovery','ok',{userId:jwt.sub,role:'superadmin'});
